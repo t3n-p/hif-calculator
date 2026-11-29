@@ -193,6 +193,8 @@ window.addEventListener('scroll',reTip,{passive:true});window.addEventListener('
 document.addEventListener('mouseover',ev=>{const b=ev.target.closest&&ev.target.closest('.info');if(b)flipTip(b)});
 document.addEventListener('focusin',ev=>{const b=ev.target.closest&&ev.target.closest('.info');if(b)flipTip(b)});
 document.addEventListener('input',ev=>{const t=ev.target,k=t.dataset.k;let rb=0;
+/*v101: ③チェックボックスの input では何もしない（ここで out() すると結果一覧が作り直され、チェックボックスの要素が消えて後続の change が document に届かなくなるため。状態の記録と再計算は change で行う）*/
+ if(t.dataset&&t.dataset.se3)return;
  if(t.classList&&t.classList.contains('tmpf')){const tf=t.dataset.tf,v=+t.value,df=t.dataset.def;if(isNaN(v)||v<0)delete tmpFire[tf];else if(df!=null&&v==+df)delete tmpFire[tf];else tmpFire[tf]=Math.floor(v);propTmp(tf,v,df,t);return}
  if(t.id=='owQ'){owQ=t.value;renderOwned();return}
  if(t.id=='feQ'){feQ=t.value;feN=20;renderFE();return}
