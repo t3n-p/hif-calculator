@@ -56,6 +56,8 @@ pre{white-space:pre-wrap;background:var(--sub);padding:10px 12px;border-radius:8
 .topgrid{display:grid;grid-template-columns:1fr;gap:8px;margin:8px 0 16px}
 .topcard{background:var(--sub);border-radius:8px;padding:10px 12px;min-width:0;margin-top:0}
 .topcard summary{color:var(--fg);font-weight:600;padding:2px 0}
+/*v100: 開いている結果カードの見出しをタブの下に固定（順位・評価値・パラ合計がスクロール中も見える）*/
+.topcard[open]>summary{position:sticky;top:72px;z-index:4;background:var(--sub);border-bottom:1px solid var(--bd)}
 .topcard summary .ev{font-size:16px}
 .topcard .tgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0}
 @media(max-width:560px){.topcard .tgrid{grid-template-columns:1fr}}
