@@ -1,55 +1,51 @@
 <!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>H.I.F 本戦最大評価値・スクショ読み取り（試作）</title>
+<title>H.I.F 本戦評価値計算機</title>
 <link rel="stylesheet" href="ocr-style.css">
 </head>
 <body>
 
-<header><h1>H.I.F 本戦最大評価値・スクショ読み取り（試作）</h1>
-<p><a href="index.html">予選ツール（H.I.F 評価値・編成計算機）はこちら</a></p>
-<p>選抜試験のスクショ2枚（基本情報・編成）からステータス・パラメータボーナス・サポート編成・Pアイテムを読み取り、本戦6日間のスケジュールを全探索して最大評価値を出します。</p>
-<p>計算は本戦の simFinal / evalV と、選抜ツールと同じカードデータを使っています。読み取りは目安です。結果は必ず確認してから使ってください。</p></header>
+<header><h1>H.I.F 本戦評価値計算機</h1>
+<p><a href="index.html">H.I.F 評価値・編成計算機</a></p></header>
 
 <main class="cols">
 <div class="col col-l">
 
 <section><h2>1.スクショ読み取り</h2>
-<div class="line">基本情報のスクショ <input type="file" id="f1" accept="image/*"> <span id="f1name" class="meta"></span></div>
-<div class="line">編成のスクショ <input type="file" id="f2" accept="image/*"> <span id="f2name" class="meta"></span></div>
-<div class="line"><button id="btnRead">2枚から読み取る</button><button id="btnDemo" class="ghost">添付スクショの確定値で試す（デモ）</button></div>
-<div id="ocrStatus" class="meta">対応するスクショは、ゲーム内の「基本情報」「編成」タブの画面（iPhone 1170×2532 相当のレイアウト）です。OCRには通信が必要です。</div>
+<div class="line">基本情報のスクショ <input type="file" id="f1" accept="image/*"></div>
+<div class="line">編成のスクショ <input type="file" id="f2" accept="image/*"></div>
+<div class="line"><button id="btnRead">読み取り</button><button id="btnDemo" class="ghost" style="display:none">添付スクショの確定値で試す（デモ）</button></div>
+<div id="ocrStatus" class="meta"></div>
 <div id="shotPreview"></div>
 </section>
 
 <section><h2>2.読み取り結果確認</h2>
-<div class="line"><label>プラン <select id="planSel"><option value="1">センス</option><option value="2">ロジック</option><option value="3">アノマリー</option></select></label><span id="planDetect" class="meta"></span><span class="meta">プランは編成の絞り込み（フリー or 同プラン）に使います。読み取り時に編成から自動判別します。違っていたらここで選び直してください。</span></div>
+<div class="line"><label>プラン <select id="planSel"><option value="1">センス</option><option value="2">ロジック</option><option value="3">アノマリー</option></select></label><span id="planDetect" class="meta"></span></div>
 <div class="grid3">
-<div class="cell"><div class="k vo">ボーカル</div><input id="sel0" type="number" min="0" max="3000"><div class="k">パラボ <input id="pb0" type="text" inputmode="decimal" style="width:70px"> %</div></div>
-<div class="cell"><div class="k da">ダンス</div><input id="sel1" type="number" min="0" max="3000"><div class="k">パラボ <input id="pb1" type="text" inputmode="decimal" style="width:70px"> %</div></div>
-<div class="cell"><div class="k vi">ビジュアル</div><input id="sel2" type="number" min="0" max="3000"><div class="k">パラボ <input id="pb2" type="text" inputmode="decimal" style="width:70px"> %</div></div>
+<div class="cell"><div class="k vo">ボーカル</div><input id="sel0" class="vo" type="number" min="0" max="3000"><div class="k pb"><input id="pb0" type="text" inputmode="decimal"> <span>%</span></div></div>
+<div class="cell"><div class="k da">ダンス</div><input id="sel1" class="da" type="number" min="0" max="3000"><div class="k pb"><input id="pb1" type="text" inputmode="decimal"> <span>%</span></div></div>
+<div class="cell"><div class="k vi">ビジュアル</div><input id="sel2" class="vi" type="number" min="0" max="3000"><div class="k pb"><input id="pb2" type="text" inputmode="decimal"> <span>%</span></div></div>
 </div>
-<h2 style="margin:16px 0 8px">サポートカード編成（6枚）</h2>
-<div class="meta">カードの絵柄をサムネイルと照合して候補を出します。下の小さい画像が候補です。タップすると選べます。確信度が低いものは「他のカードを選ぶ」から選び直してください。凸はカード左下のバッジで選んでください（計算に使います）。カードの「アビリティの発動回数」を開くと、選抜で発動した回数を指定できます（初期値は上限＝発動済み）。はじめは、今回の添付スクショから確認した値が入っています。</div>
+<h2 style="margin:16px 0 8px">サポートカード編成</h2>
+<div class="meta">凸状況は自動判別されません。実際の編成に合わせ選択してください。</div>
 <div id="slots" class="slotgrid"></div>
 <h2 style="margin:16px 0 8px">Pアイテム</h2>
-<div class="meta">基本情報スクショのPアイテム欄をアイコンと照合して読み取ります。名前が違っていたら選び直してください。ステータスに関わる効果をもつサポート由来のPアイテムは、「獲得」と「残り回数」（本戦で発動する回数）を指定できます。Pアイドル固有のアイテムは評価値に影響しないので表示しません。1行目の左端（花ロボ／花もじゃ）はPドリンク取得（その他）に、H.I.Fワッペンの残発動数はカード取得に、自動で加算します（3.本戦設定の回数に反映）。</div>
+<div class="meta">本戦で発動する回数を入力してください</div>
 <div id="pitems" class="pitemgrid"></div>
-<div class="line"><label>相談リフレッシュ残り <input id="refresh" type="number" min="0" max="99" value="0"></label><span class="meta">編成スクショから読み取ります。あとで「回数」の自動入力に使う予定の値です。計算にはまだ使いません。</span></div>
+<div class="line"><label>相談リフレッシュ残り <span class="stepper"><button type="button" data-step="-1">−</button><input id="refresh" type="number" min="0" max="1" value="0"><button type="button" data-step="1">+</button></span></label></div>
 </section>
 
 </div>
 <div class="col col-r">
 
 <section><h2>3.本戦設定</h2>
-<div class="line"><label>本戦終了時スター性 <input id="starFin" type="number" min="0" max="2000" value="1335"></label><span class="meta">既定値 1335（上限）。評価値 = パラ合計×2 + floor(スター性×7.5) + 10900。</span></div>
-<div class="line"><label><input type="checkbox" id="sp5" checked> 5日目もSPレッスンを選べる</label><span class="meta">既定では両レッスン日ともSPレッスンを選べます。外すと5日目は通常レッスンだけになります。</span></div>
-<details><summary>本戦のみの回数（既定値。変えると最大値も変わります）</summary>
-<div id="finCnt" class="line" style="margin-top:8px"></div>
+<div class="line"><label>本戦終了時スター性 <input id="starFin" type="number" min="0" max="2000" value="1335"></label></div>
+<details><summary>本戦の各行動回数</summary>
+<div id="finCnt" style="margin-top:8px"></div>
 </details>
-<div class="meta">上限つき効果は、既定では「選抜で発動済み（本戦では残り0回）」と仮定しています。選抜で発動しなかった効果がある場合は、2.のサポートカードの「アビリティの発動回数」や、Pアイテムの「残り回数」で指定できます。</div>
 </section>
 
-<section><h2>4.最大評価値計算</h2>
-<div class="line"><button id="btnMax">最大評価値を計算する</button><span id="maxNote" class="meta"></span></div>
+<section><h2>4.評価値算出</h2>
+<div class="line"><button id="btnMax">評価値を計算</button><span id="maxNote" class="meta"></span></div>
 <div id="maxOut"></div>
 </section>
 

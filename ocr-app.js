@@ -1,6 +1,19 @@
 
 "use strict";
 const $=i=>document.getElementById(i);
+/* 共通ステッパー（項目41・43・44・49）：[−][入力欄][+]。ボタンは入力欄の
+   min/max でクランプし、input＋change イベントを送って既存の処理を走らせる。
+   動的に描き直される欄にも効くよう、document に1回だけ委譲する */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-step]'); if(!b) return;
+  const wrap=b.closest('.stepper'); const inp=wrap&&wrap.querySelector('input'); if(!inp) return;
+  const min=inp.min===''||inp.min==null?null:+inp.min, max=inp.max===''||inp.max==null?null:+inp.max;
+  let v=Math.floor(+inp.value||0)+(+b.dataset.step);
+  if(min!=null) v=Math.max(min,v); if(max!=null) v=Math.min(max,v);
+  inp.value=String(v);
+  inp.dispatchEvent(new Event('input',{bubbles:true}));
+  inp.dispatchEvent(new Event('change',{bubbles:true}));
+});
 /* 218枚対応：honsen core に無い3枚を data.js から追加する。
    core の初期化（DATA.cards.forEach）は既に終わっているので、3枚分を同じ形で初期化する */
 CARD3.forEach(c=>{
@@ -42,18 +55,51 @@ const HIDE_CANDIDATE_UI=true;
 /* Pアイテムからの自動加算（項目16）。pitemAuto は「いま finCnt に足してある自動加算分」。
    pitemAutoOn=false の間（デモ直後）は加算しない。 */
 let pitemAuto={drOther:0,get:0}, pitemAutoOn=false;   /* 初期表示＝デモ値なので加算しない */
-const FINCNT_DEF={get:2,exch:0,gfSsr:1,gfMen:1,gfAct:1,gfRev:0,gfAgr:0,gfBlk:0,gfPre:0,gfPow:0,gfStr:0,gfGood:0,gfConc:0,up:0,upMen:0,upAct:0,de:0,deMen:0,deAct:0,ch:2,cu:0,bdC:8,drOther:2,itOther:0};
-const FINCNT_LABEL={get:'カード取得（交換以外）',exch:'スキルカード交換',gfSsr:'うち SSR取得',gfMen:'うち メンタル取得',gfAct:'うち アクティブ取得',gfRev:'うち 好印象',gfAgr:'うち やる気',gfBlk:'うち 元気',gfPre:'うち 温存',gfPow:'うち 全力',gfStr:'うち 強気',gfGood:'うち 好調',gfConc:'うち 集中',up:'スキルカード強化',upMen:'うち メンタル強化',upAct:'うち アクティブ強化',de:'スキルカード削除',deMen:'うち メンタル削除',deAct:'うち アクティブ削除',ch:'チェンジ',cu:'カスタム（複製）',bdC:'Pドリンク交換（相談）',drOther:'Pドリンク取得（その他）',itOther:'Pアイテム取得（その他）'};
+const FINCNT_DEF={get:0,exch:0,gfSsr:0,gfMen:0,gfAct:0,gfRev:0,gfAgr:0,gfBlk:0,gfPre:0,gfPow:0,gfStr:0,gfGood:0,gfConc:0,up:0,upMen:0,upAct:0,de:0,deMen:0,deAct:0,ch:2,bdC:4,drOther:2};
+const FINCNT_LABEL={get:'カード取得',exch:'カード交換（相談）',gfSsr:'うち SSR取得',gfMen:'うち メンタル取得',gfAct:'うち アクティブ取得',gfRev:'うち 好印象カード取得',gfAgr:'うち やる気カード取得',gfBlk:'うち 元気カード取得',gfPre:'うち 温存カード取得',gfPow:'うち 全力カード取得',gfStr:'うち 強気カード取得',gfGood:'うち 好調カード取得',gfConc:'うち 集中カード取得',up:'スキルカード強化',upMen:'うち メンタル強化',upAct:'うち アクティブ強化',de:'スキルカード削除',deMen:'うち メンタル削除',deAct:'うち アクティブ削除',ch:'チェンジ',bdC:'Pドリンク交換（相談）',drOther:'Pドリンク取得（インターバル）'};
+/* 項目49：プラン別に表示する8項目（プラン番号 1=センス/2=ロジック/3=アノマリー） */
+const FINCNT_PLAN={gfRev:2,gfAgr:2,gfBlk:2,gfPre:3,gfPow:3,gfStr:3,gfGood:1,gfConc:1};
 let shot1=null, shot2=null;
 let slotsState=DEMO.slots.map(mkSlot);
 
 /* ---------- プラン選択 ---------- */
 $('planSel').value=String(DEMO.plan);
-$('planSel').addEventListener('change',()=>{ detectedPlan=null; $('planDetect').textContent=''; renderSlots(); });
+$('planSel').addEventListener('change',()=>{ detectedPlan=null; $('planDetect').textContent=''; $('planDetect').classList.remove('warn'); mark($('planSel'),true); renderSlots(); updateFinCntPlan(); });
 /* ---------- 回数入力 ---------- */
-(function(){
-  $('finCnt').innerHTML=Object.keys(FINCNT_DEF).map(k=>`<label style="font-size:12px">${FINCNT_LABEL[k]||k}<br><input type="number" data-fc="${k}" value="${FINCNT_DEF[k]}" min="0" style="width:64px"></label>`).join('');
-})();
+function renderFinCnt(){
+  let h='';
+  Object.keys(FINCNT_DEF).forEach(k=>{
+    h+=`<div class="fcrow" data-fcrow="${k}"${FINCNT_PLAN[k]?` data-plan="${FINCNT_PLAN[k]}"`:''}><span class="fcl">${FINCNT_LABEL[k]||k}</span><span class="stepper"><button type="button" data-step="-1">−</button><input type="number" data-fc="${k}" value="${FINCNT_DEF[k]}" min="0"><button type="button" data-step="1">+</button></span></div>`;
+    if(k==='gfConc'||k==='ch') h+='<div class="fcsep"></div>';
+  });
+  $('finCnt').innerHTML=h;
+  updateFinCntPlan();
+}
+function updateFinCntPlan(){
+  const plan=+$('planSel').value;
+  document.querySelectorAll('[data-fcrow]').forEach(el=>{
+    const p=el.dataset.plan; el.style.display=(!p||+p===plan)?'':'none';
+  });
+}
+renderFinCnt();
+/* 項目49※2：Pドリンク交換（相談）は相談リフレッシュ残りから自動入力。
+   リフレッシュ 1→8、0・未読→4 */
+function syncBdC(){
+  const r=$('refresh').value;
+  const v=(r===''||r==null)?4:(+r===1?8:4);
+  const el=document.querySelector('[data-fc="bdC"]'); if(el) el.value=String(v);
+}
+$('refresh').addEventListener('input',()=>{
+  const el=$('refresh');
+  if(el.value!=='') el.value=String(Math.max(0,Math.min(1,Math.floor(+el.value)||0)));
+  syncBdC();
+});
+$('refresh').addEventListener('change',()=>{
+  const el=$('refresh');
+  if(el.value!=='') el.value=String(Math.max(0,Math.min(1,Math.floor(+el.value)||0)));
+  syncBdC();
+});
+syncBdC();
 function readFinCnt(){ const o={}; document.querySelectorAll('[data-fc]').forEach(el=>{ o[el.dataset.fc]=Math.max(0,+el.value||0); }); return o; }
 
 /* ---------- スロットUI ---------- */
@@ -107,10 +153,10 @@ function usedBodyHTML(i){
   let h='';
   if(!caps.length) h+='<div class="meta" style="margin:0">このカードには、本戦で上限つきの発動効果がありません。</div>';
   else{
-    h+='<div class="meta" style="margin:0 0 4px">選抜で発動した回数を入れます（初期値＝上限）。上限−入力値が、本戦で発動する残り回数です。</div>';
+    h+='<div class="meta" style="margin:0 0 4px">選抜で発動済みの数を入力してください。</div>';
     h+=caps.map(e=>{
       const v=usedValue(s,e);
-      return `<div class="ab"><span class="abl">${e.label}</span><span class="abi"><input type="number" data-used="${i}:${e.key}" min="0" max="${e.cap}" value="${v}"><span class="rem" data-rem="${i}:${e.key}">本戦で${e.cap-v}回</span></span></div>`;
+      return `<div class="ab"><span class="abl">${e.label}</span><span class="abi stepper"><button type="button" data-step="-1">−</button><input type="number" data-used="${i}:${e.key}" min="0" max="${e.cap}" value="${v}"><button type="button" data-step="1">+</button></span></div>`;
     }).join('');
   }
   if(slotHasPiCap(s)) h+='<div class="meta" style="margin:4px 0 0">このカードのPアイテム効果は、下のPアイテム欄で指定します。</div>';
@@ -120,8 +166,7 @@ function wireUsed(root){
   root.querySelectorAll('input[data-used]').forEach(el=>{
     const sep=el.dataset.used.indexOf(':'); const idx=+el.dataset.used.slice(0,sep), key=el.dataset.used.slice(sep+1), cap=+el.max;
     el.addEventListener('input',()=>{
-      const v=setUsed(idx,key,cap,el.value);
-      const r=document.querySelector(`[data-rem="${idx}:${key}"]`); if(r) r.textContent='本戦で'+(cap-v)+'回';
+      setUsed(idx,key,cap,el.value);
     });
     el.addEventListener('change',()=>{ el.value=String(setUsed(idx,key,cap,el.value)); });
   });
@@ -610,7 +655,6 @@ function piTarget(it){
 /* --- 項目16：自動加算 --- */
 const WAPPEN_ID='447';   /* H.I.Fワッペン（pitem_00-3-265-0）。カード取得時・fireLimit 20 */
 const WAPPEN_MAX=20;
-const KIND_LABEL={robo:'花ロボ',mojya:'花もじゃ'};
 const KIND_DRINK={robo:4,mojya:2};   /* Pドリンク獲得（その他）への加算量 */
 const KIND_ID={robo:{1:'568',2:'628',3:'688'},mojya:{1:'572',2:'572',3:'692'}};   /* 色は（黄）。プラン違いは加算量に無関係 */
 function kindOf(it){
@@ -634,29 +678,9 @@ function applyPItemAuto(){
     pitemAuto[k]=t[k];
   }
 }
-function pnoteText(it){
-  const auto=[], desc=[];
-  if(it.custom){ const k=kindOf(it); if(KIND_DRINK[k]) auto.push('drOther +'+KIND_DRINK[k]+'（'+KIND_LABEL[k]+'）'); }
-  if(it.id===WAPPEN_ID&&it===firstWappen()){
-    if(it.remain>0) auto.push('get +'+it.remain+'（H.I.Fワッペン 残発動数）');
-    else if(it.remain==null) auto.push('残発動数が未入力のため、カード取得には加算していません');
-  }
-  const d=PITEM_DRINK[it.id];
-  if(d) desc.push(d.tr==='gc'?`カード取得時にドリンク${d.n}本（残り回数まで）`:`${{vo:'Vo',da:'Da',vi:'Vi'}[d.tr]} SPレッスン終了時にドリンク${d.n}本（残り回数まで）`);
-  const up=PITEM_UPGRADE[it.id];
-  if(up) desc.push(`${up==='vo'?'Vo':'Vi'} SPレッスン終了時にスキルカード強化1枚`);
-  if(PITEM_DIRECT[it.id]) desc.push('相談時に Da+20（残り回数まで）');
-  const gfc=PITEM_GFC[it.id];
-  if(gfc) desc.push(`カード取得時に${AT[gfc.a]}+${gfc.v}（残り回数まで）`);
-  const parts=[];
-  if(auto.length) parts.push('自動加算：'+auto.join('、')+(pitemAutoOn?'':'（デモでは加算していません）'));
-  if(desc.length) parts.push(desc.join('、'));
-  return parts.join('。');
-}
-function updPNote(i){ const n=document.querySelector(`[data-pnote="${i}"]`); if(n) n.textContent=pnoteText(pitemsState[i]); }
 function piHTML(it,i,t,inForm){
-  return `<div class="pi3"><div class="eff">${trigLabel(t.tr)}：${AT[t.a]}+${t.v}（上限${t.cap}回）</div>
-    <div class="row"><label>残り回数 <input type="number" data-left="${i}" min="0" max="${t.cap}" value="${Math.max(0,Math.min(t.cap,it.left||0))}"> / ${t.cap}</label></div>
+  return `<div class="pi3">
+    <div class="row"><span class="stepper"><button type="button" data-step="-1">−</button><input type="number" data-left="${i}" min="0" max="${t.cap}" value="${Math.max(0,Math.min(t.cap,it.left||0))}"><button type="button" data-step="1">+</button></span></div>
     ${inForm?'':`<div class="warn">由来カード（${t.cname}）が編成にないため、計算には反映されません。</div>`}</div>`;
 }
 function renderPItems(){
@@ -672,19 +696,17 @@ function renderPItems(){
       const k=kindOf(it);
       name=(inf&&k!=='other')?inf[0]:'それ以外';
       sel=`<select data-pcustom="${i}"><option value="mojya">花もじゃ(黄)</option><option value="robo">花ロボ(黄)</option><option value="other">それ以外</option></select>`;
-      if(it.fam&&(it.fam.robo||it.fam.mojya)) extra+=`<div class="pnote">照合：${['robo','mojya'].filter(k=>it.fam[k]).map(k=>KIND_LABEL[k]+' '+it.fam[k].score.toFixed(2)).join(' / ')}</div>`;
     }else{
       name=inf?inf[0]:'未選択';
       if(!HIDE_CANDIDATE_UI) sel=`<select data-pitem="${i}">${pitemOptionsHTML(it)}</select>`;
     }
-    if(it.id===WAPPEN_ID) extra+=`<div class="rm"><label>残発動数 <input type="number" data-remain="${i}" min="0" max="${WAPPEN_MAX}" value="${it.remain==null?'':it.remain}"></label></div>`;
-    else if(PITEM_DRINK[it.id]&&PITEM_DRINK[it.id].cap>0) extra+=`<div class="rm"><label>残発動数 <input type="number" data-remain="${i}" min="0" max="${PITEM_DRINK[it.id].cap}" value="${it.remain==null?'':it.remain}"></label></div>`;
-    else if(PITEM_GFC[it.id]) extra+=`<div class="rm"><label>残発動数 <input type="number" data-remain="${i}" min="0" max="${PITEM_GFC[it.id].cap}" value="${it.remain==null?'':it.remain}"></label></div>`;
-    else if(PITEM_DIRECT[it.id]) extra+=`<div class="rm"><label>残発動数 <input type="number" data-remain="${i}" min="0" max="2" value="${it.remain==null?'':it.remain}"></label></div>`;
-    else if(((PITEM_DRINK[it.id]&&PITEM_DRINK[it.id].cap===0)||PITEM_UPGRADE[it.id])&&it.remain===0) extra+=`<div class="pnote">発動済みのため、本戦では発動しません</div>`;
+    const remainMax=it.id===WAPPEN_ID?WAPPEN_MAX
+      :PITEM_DRINK[it.id]&&PITEM_DRINK[it.id].cap>0?PITEM_DRINK[it.id].cap
+      :PITEM_GFC[it.id]?PITEM_GFC[it.id].cap
+      :PITEM_DIRECT[it.id]?2:null;
+    if(remainMax!=null) extra+=`<div class="rm"><span class="stepper"><button type="button" data-step="-1">−</button><input type="number" data-remain="${i}" min="0" max="${remainMax}" value="${it.remain==null?'':it.remain}"><button type="button" data-step="1">+</button></span></div>`;
     const t=piTarget(it);
     if(t) extra+=piHTML(it,i,t,inForm.has(t.cid));
-    extra+=`<div class="pnote" data-pnote="${i}">${pnoteText(it)}</div>`;
     return `<div class="pitem"><div class="hd">${img}</div>
     <div class="nm">${name}</div>
     ${sel?`<div class="row">${sel}</div>`:''}${extra}</div>`;
@@ -712,7 +734,7 @@ function renderPItems(){
     el.addEventListener('input',()=>{
       const it=pitemsState[i];
       it.remain=el.value===''?null:Math.max(0,Math.min(+el.max||WAPPEN_MAX,Math.floor(+el.value)||0));
-      pitemAutoOn=true; applyPItemAuto(); updPNote(i);
+      pitemAutoOn=true; applyPItemAuto();
     });
     el.addEventListener('change',()=>{ const v=pitemsState[i].remain; el.value=v==null?'':String(v); });
   });
@@ -729,13 +751,12 @@ renderSlots();
 $('btnRead').addEventListener('click',async()=>{
   const f1=$('f1').files[0], f2=$('f2').files[0];
   const st=$('ocrStatus');
-  if(!f1||!f2){ st.textContent='2枚とも選んでください。'; return; }
+  st.classList.remove('show','err');
+  if(!f1||!f2){ st.textContent='2枚とも選んでください。'; st.classList.add('show','err'); return; }
   $('btnRead').disabled=true;
   try{
     st.textContent='画像を読み込んでいます…';
     shot1=await loadImageFile(f1); shot2=await loadImageFile(f2);
-    $('f1name').textContent=f1.name+'（'+shot1.naturalWidth+'×'+shot1.naturalHeight+'）';
-    $('f2name').textContent=f2.name+'（'+shot2.naturalWidth+'×'+shot2.naturalHeight+'）';
     $('shotPreview').innerHTML='';
     const c1=drawToCanvas(shot1,shot1.naturalWidth,shot1.naturalHeight);
     const w=await getWorker(t=>{st.textContent=t;});
@@ -828,14 +849,14 @@ $('btnRead').addEventListener('click',async()=>{
     const order=[1,2,3].sort((a,b)=>votes[b]-votes[a]);
     const bestP=order[0], margin=votes[bestP]-votes[order[1]];
     const selPlan=+$('planSel').value;
-    const PN=['','センス','ロジック','アノマリー'];
     if(margin>=0.2){
       detectedPlan=bestP;
       $('planSel').value=String(bestP);   /* 票の差が十分なら、プラン選択を自動で切り替える */
-      $('planDetect').textContent='判別したプラン：'+PN[bestP]+'（スコア センス '+votes[1].toFixed(2)+' / ロジック '+votes[2].toFixed(2)+' / アノマリー '+votes[3].toFixed(2)+'）';
+      $('planDetect').textContent=''; $('planDetect').classList.remove('warn'); mark($('planSel'),true);
     }else{
       detectedPlan=null;   /* planSel は現在のまま */
-      $('planDetect').textContent='プランを判別できませんでした（票が接近）';
+      $('planDetect').textContent='プランの確信度が低いため異なるサポートカードが表示されている可能性があります。正しいプランを選択し「読み取り」を押すと確定できる場合があります。';
+      $('planDetect').classList.add('warn'); mark($('planSel'),false);
     }
     const usePlan=detectedPlan||selPlan;
     for(let i=0;i<6;i++){
@@ -848,28 +869,34 @@ $('btnRead').addEventListener('click',async()=>{
     const rt=await ocrField(w,srcC,'refresh',prepGray);
     const rm=rt.match(/(\d+)/); const rv=rm?+rm[1]:null;
     const rel=$('refresh');
-    if(rv==null||rv<0||rv>99){ rel.value=''; mark(rel,false); }
-    else { rel.value=String(rv); mark(rel,true); }
+    if(rv==null||rv<0){ rel.value=''; mark(rel,false); }
+    else { rel.value=String(Math.min(1,rv)); mark(rel,true); }
+    syncBdC();
     renderSlots();
+    updateFinCntPlan();
     st.textContent+=' 照合が終わりました。カード名と凸、Pアイテム、相談リフレッシュ残りを確認してください。';
   }catch(e){
     st.textContent='読み取りに失敗しました：'+(e&&e.message?e.message:e)+'。手入力でも使えます。';
+    st.classList.add('show','err');
   }finally{ $('btnRead').disabled=false; }
 });
 $('btnDemo').addEventListener('click',()=>{
   $('sel0').value=DEMO.sel[0]; $('sel1').value=DEMO.sel[1]; $('sel2').value=DEMO.sel[2];
   $('pb0').value=DEMO.pb[0].toFixed(1); $('pb1').value=DEMO.pb[1].toFixed(1); $('pb2').value=DEMO.pb[2].toFixed(1);
   $('planSel').value=String(DEMO.plan);
-  detectedPlan=null; $('planDetect').textContent='';
+  detectedPlan=null; $('planDetect').textContent=''; $('planDetect').classList.remove('warn'); mark($('planSel'),true);
   slotsState=DEMO.slots.map(mkSlot);
   pitemsState=DEMO.pitems.map(mkPItem);
   pitemAutoOn=true; applyPItemAuto();   /* デモでも花ロボの +4 を入れる（実読み取りと同じ最大値 34750 にするため） */
+  syncBdC();
   renderSlots();
-  $('ocrStatus').textContent='デモ値を入れました。添付スクショ2枚から確認した値（倉本千奈「空と約束」、Vo 1091 / Da 2336 / Vi 2205、パラボ 23.0 / 60.8 / 49.1、編成6枚すべて4凸、Pアイテムは計算に関係する6枚を表示）です。Pアイテムからの自動加算も入っています（花ロボのPドリンク取得 +4、ふわふわでもこもこのドリンクとピークタイムフラッグの Da+20 はスケジュールに応じて加算）。「最大評価値を計算する」を押してください。';
+  updateFinCntPlan();
+  $('ocrStatus').textContent='デモ値を入れました。添付スクショ2枚から確認した値（倉本千奈「空と約束」、Vo 1091 / Da 2336 / Vi 2205、パラボ 23.0 / 60.8 / 49.1、編成6枚すべて4凸、Pアイテムは計算に関係する6枚を表示）です。Pアイテムからの自動加算も入っています（花ロボのPドリンク取得 +4、ふわふわでもこもこのドリンクとピークタイムフラッグの Da+20 はスケジュールに応じて加算）。「評価値を計算」を押してください。';
+  $('ocrStatus').classList.add('show'); $('ocrStatus').classList.remove('err');
 });
 
 /* ---------- 最大化 ---------- */
-const DAYNAME=['本戦1日目','本戦2日目','本戦3日目','本戦4日目','本戦5日目','本戦6日目'];
+const DAYNAME=['1日目','2日目','3日目','4日目','5日目','6日目'];
 const ACTLABEL={K:'授業',L:'レッスン',O:'おでかけ',G:'差し入れ',C:'相談'};
 /* S.used の組み立て。core の simFinal は S.used[カードID][キー] を「発動済み回数」として読む。
    何も入力しなければ空（＝従来の計算と同一）。値が上限のもの（既定）は入れない。 */
@@ -940,13 +967,57 @@ function schedulePItemExtra(sch,fc){
   if(d525&&d525.remain!=null&&d525.remain>0) bonus[1]+=20;   /* 相談は1日なので1回分 */
   return {dr,up,bonus};
 }
-function exNote(ex){
-  const parts=[];
-  if(ex.dr>0) parts.push(`Pドリンク +${ex.dr}（Pアイテム由来の自動加算）`);
-  if(ex.up>0) parts.push(`スキルカード強化 +${ex.up}（Pアイテム由来の自動加算）`);
-  const b=ex.bonus.map((v,m)=>v>0?`${AT[m]} +${v}`:null).filter(Boolean);
-  if(b.length) parts.push(`${b.join('、')}（Pアイテム由来の自動加算）`);
-  return parts.length?('この最大値には、'+parts.join('、')+'を含みます。'):'';
+/* ---------- 最適スケジュールの編集（項目54） ----------
+   計算後のスケジュールを選抜ツールの本戦スケジュール表示（行動セレクト＋
+   レッスンの SP／メイン／サブ セレクト）で編集できるようにする。6日目は固定。
+   変更のたびに simFinal を1回だけやり直し、評価値を上書き表示する。
+   再計算ボタンで最適スケジュールに戻る（編集はリセットされる）。 */
+let lastCalc=null;   /* {base, cs, best}：計算時のスナップショット */
+function evSummaryHTML(ev,g,p,par,star){
+  return `
+  <div class="score"><span class="num">${ev}</span><span class="pill">${g[1]}</span></div>
+  <div class="stats">
+    <div class="st"><div class="k vo">ボーカル</div><div class="v vo">${p[0]}</div></div>
+    <div class="st"><div class="k da">ダンス</div><div class="v da">${p[1]}</div></div>
+    <div class="st"><div class="k vi">ビジュアル</div><div class="v vi">${p[2]}</div></div>
+    <div class="st"><div class="k">パラ合計</div><div class="v">${par}</div></div>
+    <div class="st"><div class="k">スター性（入力値）</div><div class="v">${star}</div></div>
+  </div>`;
+}
+function atOpts(sel){ return [0,1,2].map(m=>`<option value="${m}"${m===sel?' selected':''}>${AT[m]}</option>`).join(''); }
+function schEditorHTML(sch){
+  return sch.map((d,j)=>{
+    const day=DAYNAME[j];
+    if(d.a==='K') return `<tr><td>${day}</td><td>授業（<select data-sch="${j}" data-f="m">${atOpts(d.m)}</select>）</td></tr>`;
+    if(d.a==='L') return `<tr><td>${day}</td><td>レッスン（<select data-sch="${j}" data-f="sp"><option value="sp"${d.sp==='sp'?' selected':''}>SP</option><option value="n"${d.sp!=='sp'?' selected':''}>通常</option></select>／<select data-sch="${j}" data-f="m">${atOpts(d.m)}</select>メイン／<select data-sch="${j}" data-f="s">${atOpts(d.s)}</select>サブ）</td></tr>`;
+    if(d.a==='O'||d.a==='G') return `<tr><td>${day}</td><td><select data-sch="${j}" data-f="a"><option value="O"${d.a==='O'?' selected':''}>おでかけ</option><option value="G"${d.a==='G'?' selected':''}>差し入れ</option></select></td></tr>`;
+    return `<tr><td>${day}</td><td>${ACTLABEL[d.a]||d.a}</td></tr>`;
+  }).join('');
+}
+function readEditedSch(){
+  const sch=lastCalc.best.sch.map(d=>({...d}));
+  document.querySelectorAll('#maxOut [data-sch]').forEach(el=>{
+    const j=+el.dataset.sch, f=el.dataset.f;
+    if(f==='m'||f==='s') sch[j][f]=+el.value; else sch[j][f]=el.value;
+  });
+  sch.forEach((d,j)=>{
+    if(d.a==='L'&&d.s===d.m){ d.s=(d.m+1)%3; const sel=document.querySelector(`#maxOut [data-sch="${j}"][data-f="s"]`); if(sel) sel.value=String(d.s); }
+  });
+  return sch;
+}
+function recalcEdited(){
+  if(!lastCalc) return;
+  const {base,cs}=lastCalc;
+  const sch=readEditedSch();
+  const fc=readFinCnt();
+  const ex=schedulePItemExtra(sch,fc);
+  fc.drOther+=ex.dr; fc.up+=ex.up;
+  const S={...base,finSch:sch,finCnt:fc};
+  const r=simFinal(S,cs);
+  const p=[0,1,2].map(m=>Math.min(3200,r.p[m]+ex.bonus[m]));
+  const par=p[0]+p[1]+p[2];
+  const ev=evalV(par,base.star);
+  $('evSummary').innerHTML=evSummaryHTML(ev,grade(ev),p,par,base.star);
 }
 $('btnMax').addEventListener('click',()=>{
   const note=$('maxNote'), out=$('maxOut');
@@ -955,11 +1026,9 @@ $('btnMax').addEventListener('click',()=>{
   const cs=ids.map(id=>DATA.cards.find(c=>c.id===id));
   if(cs.some(c=>!c)){ out.innerHTML='<p class="warn">編成に不明なカードがあります。</p>'; return; }
   const badPlan=cs.filter(c=>!(c.p===0||c.p===+$('planSel').value));
-  const sp5=$('sp5').checked;
   const base=currentS();
-  const t0=performance.now();
-  let best=null, ties=0, n=0;
-  const sp5opts=sp5?['sp','n']:['n'];
+  let best=null;
+  const sp5opts=['sp','n'];   /* 項目46：5日目のSPは選べることで固定 */
   for(const k1 of [0,1,2])
    for(const m2 of [0,1,2]) for(const s2 of [0,1,2]){ if(s2===m2) continue;
     for(const sp2 of ['sp','n'])
@@ -976,39 +1045,14 @@ $('btnMax').addEventListener('click',()=>{
           const p=[0,1,2].map(m=>Math.min(3200,r.p[m]+ex.bonus[m]));
           const par=p[0]+p[1]+p[2];
           const ev=evalV(par,base.star);
-          n++;
-          if(!best||ev>best.ev){ best={ev,par,p,sch,ex}; ties=1; }
-          else if(ev===best.ev) ties++;
+          if(!best||ev>best.ev){ best={ev,par,p,sch,ex}; }
         }}}
-  const dt=Math.round(performance.now()-t0);
-  const defFc=readFinCnt();
-  const defEx=schedulePItemExtra(DEF().finSch,defFc);
-  defFc.drOther+=defEx.dr; defFc.up+=defEx.up;
-  const defS={...base,finSch:DEF().finSch,finCnt:defFc};
-  const defR=simFinal(defS,cs);
-  const defP=[0,1,2].map(m=>Math.min(3200,defR.p[m]+defEx.bonus[m]));
-  const defPar=defP[0]+defP[1]+defP[2];
-  const defEv=evalV(defPar,base.star);
-  const g=grade(best.ev);
-  const fmtSch=(sch)=>sch.map((d,j)=>{
-    let a=ACTLABEL[d.a]||d.a;
-    if(d.a==='L') a+='（'+AT[d.m]+'メイン／'+AT[d.s]+'サブ／'+(d.sp==='sp'?'SP':'通常')+'）';
-    if(d.a==='K') a+='（'+AT[d.m]+'）';
-    return `<tr><td>${DAYNAME[j]}</td><td>${a}</td></tr>`;
-  }).join('');
   out.innerHTML=`
-  <div class="score"><span class="num">${best.ev}</span><span class="pill">${g[1]}</span></div>
-  <div class="stats">
-    <div class="st"><div class="k vo">ボーカル</div><div class="v vo">${best.p[0]}</div></div>
-    <div class="st"><div class="k da">ダンス</div><div class="v da">${best.p[1]}</div></div>
-    <div class="st"><div class="k vi">ビジュアル</div><div class="v vi">${best.p[2]}</div></div>
-    <div class="st"><div class="k">パラ合計</div><div class="v">${best.par}</div></div>
-    <div class="st"><div class="k">スター性（入力値）</div><div class="v">${base.star}</div></div>
-  </div>
-  <h3 style="margin:16px 0 8px">いちばん良い本戦スケジュール</h3>
-  <table><tr><th>日</th><th>行動</th></tr>${fmtSch(best.sch)}</table>
-  <p class="meta">全 ${n} 通りを探索しました（${dt}ms）。同値のスケジュールは ${ties} 通りあります。honsen.html の既定スケジュールだと評価値 ${defEv}（パラ合計 ${defPar}）で、最大化で +${best.ev-defEv} です。${exNote(best.ex)}</p>
-  ${badPlan.length?`<p class="warn">注意：${badPlan.map(c=>c.n).join('、')} は現在のプランでは使えないカードです。honsen.html でも探索では無視されます。</p>`:''}
-  <p class="meta">編成：${cs.map((c,i)=>c.n+'（'+(slotsState[i].lb)+'凸）').join('、')}</p>`;
+  <div id="evSummary">${evSummaryHTML(best.ev,grade(best.ev),best.p,best.par,base.star)}</div>
+  <h3 style="margin:16px 0 8px">最適スケジュール</h3>
+  <table><tr><th>本戦</th><th>行動</th></tr>${schEditorHTML(best.sch)}</table>
+  ${badPlan.length?`<p class="warn">注意：${badPlan.map(c=>c.n).join('、')} は現在のプランでは使えないカードです。honsen.html でも探索では無視されます。</p>`:''}`;
+  lastCalc={base,cs,best};
+  out.querySelectorAll('[data-sch]').forEach(el=>el.addEventListener('change',recalcEdited));
   note.textContent='';
 });

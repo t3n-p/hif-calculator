@@ -12,9 +12,17 @@ select{height:32px;padding:0 8px}button{height:32px;padding:0 14px;cursor:pointe
 button.ghost{background:transparent;color:var(--fg);border:1px solid var(--bd)}button:disabled{opacity:.5}
 .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
 .meta{margin:12px 0 0;font-size:12.5px;color:var(--mu)}.warn{color:var(--dg)}
+#ocrStatus{display:none}#ocrStatus.show{display:block}#ocrStatus.err{color:var(--dg)}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
 .cell{padding:4px 6px;text-align:center}
-.cell .k{font-size:12px;color:var(--mu)}.cell input{width:100%;box-sizing:border-box;text-align:center;font-size:13px;font-weight:650;height:30px}
+.cell .k{font-size:12px;color:var(--mu)}.cell .k.vo{color:var(--vo)}.cell .k.da{color:var(--da)}.cell .k.vi{color:var(--vi)}
+.cell input{width:100%;box-sizing:border-box;text-align:center;font-size:13px;font-weight:650;height:30px}
+.cell input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.cell input[type=number]::-webkit-inner-spin-button,.cell input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#sel0{color:var(--vo);border-color:var(--vo)}#sel1{color:var(--da);border-color:var(--da)}#sel2{color:var(--vi);border-color:var(--vi)}
+.cell .pb{display:flex;align-items:center;gap:4px}
+.cell .pb input{flex:1;min-width:0;width:auto;text-align:right;font-weight:400}
+.cell .pb span{flex:none}
 .vo{color:var(--vo)}.da{color:var(--da)}.vi{color:var(--vi)}
 .slotgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
 .slot{background:var(--sub);border-radius:8px;padding:10px 12px;min-width:0}
@@ -28,8 +36,12 @@ button.ghost{background:transparent;color:var(--fg);border:1px solid var(--bd)}b
 .slot .row{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
 .slot details{margin-top:6px}.slot details>select{width:100%}
 .slot .ab{display:flex;gap:6px;align-items:center;justify-content:space-between;margin:6px 0;font-size:12px;line-height:1.4}
-.slot .ab .abl{flex:1;min-width:0}.slot .ab .abi{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.slot .ab input[type=number]{width:52px}.slot .ab .rem{font-size:11px;color:var(--mu)}
+.slot .ab .abl{flex:1;min-width:0}.slot .ab .abi{flex:none;display:flex;flex-direction:row;align-items:center;gap:4px}
+.slot .ab input[type=number]{width:52px}
+/* 共通ステッパー（項目41・43・44・49）：[−][入力欄][+] */
+.stepper{display:inline-flex;align-items:center;gap:4px}
+.stepper button{width:30px;height:30px;padding:0;font-size:15px;line-height:1;flex:none}
+.stepper input[type=number]{width:56px;text-align:center}
 .score{font-size:12px;color:var(--mu)}
 .score .num{font-size:44px;font-weight:700;line-height:1.1}
 .pill{font-size:14px;font-weight:600;padding:2px 12px;border-radius:999px;background:var(--ink);color:var(--onink)}
@@ -41,10 +53,9 @@ details{margin-top:12px;font-size:13px}summary{cursor:pointer;color:var(--mu);pa
 ul{margin:4px 0;padding-left:20px}li{margin:2px 0}
 #shotPreview img{max-width:100%;border-radius:8px;border:1px solid var(--bd)}
 .pitemgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
-@media(min-width:768px){.pitemgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pitem{background:var(--sub);border-radius:8px;padding:10px 12px;min-width:0}
-.pitem .hd{display:flex;gap:8px;align-items:flex-start}
-.pitem img,.pitem .ph{width:50%;flex:none;border-radius:6px;display:block;aspect-ratio:1;object-fit:cover;background:var(--bd)}
+.pitem .hd{display:block}
+.pitem img,.pitem .ph{width:100%;border-radius:6px;display:block;aspect-ratio:1;object-fit:cover;background:var(--bd)}
 .pitem .hd .score{min-width:0;margin-top:0;font-size:10.5px;line-height:1.35;white-space:nowrap}
 .pitem .nm{font-weight:600;margin-top:6px;font-size:13px}
 .pitem .row{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
@@ -53,3 +64,9 @@ ul{margin:4px 0;padding-left:20px}li{margin:2px 0}
 .pitem .pi3 input[type=number],.pitem .rm input[type=number]{width:52px}
 .pitem .pnote,.pitem .pi3 .eff{font-size:12px;color:var(--mu);margin-top:4px;line-height:1.4}
 .pitem .rm{margin-top:6px;font-size:12px}
+/* 本戦の各行動回数（項目49）：1項目1行、左項目・右ステッパー */
+.fcrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0}
+.fcrow .fcl{font-size:13px}
+.fcsep{border-top:1px solid var(--bd);margin:6px 0}
+/* 最適スケジュールの編集（項目54）：表の中のセレクト */
+#maxOut td select{height:30px;font-size:13px;max-width:120px}
