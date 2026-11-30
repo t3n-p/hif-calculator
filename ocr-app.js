@@ -124,18 +124,20 @@ function cardById(id){ return DATA.cards.find(c=>c.id===id); }
 function effLabel(e){ return trigLabel(e.tr)+'：'+AT[e.a]+'+'+e.v+'（上限'+e.cap+'回）'; }
 function slotCaps(s){
   const c=s.id?cardById(s.id):null; if(!c) return [];
-  return capList({owned:{[c.id]:s.lb}},c).filter(e=>!/^pi_/.test(e.tr)).map(e=>({key:e.key,cap:e.cap,label:effLabel(e)}));
+  return capList({owned:{[c.id]:s.lb}},c).filter(e=>!/^pi_/.test(e.tr)).map(e=>({key:e.key,tr:e.tr,cap:e.cap,label:effLabel(e)}));
 }
 function slotHasPiCap(s){
   const c=s.id?cardById(s.id):null; if(!c) return false;
   return capList({owned:{[c.id]:s.lb}},c).some(e=>/^pi_/.test(e.tr));
 }
-function usedValue(s,e){ const v=s.used[e.key]; return v==null?e.cap:Math.max(0,Math.min(e.cap,v)); }
-function setUsed(i,key,cap,raw){
-  const s=slotsState[i]; let v=(raw===''||raw==null)?cap:Math.floor(+raw);
-  if(!isFinite(v)) v=cap;
+/* 項目62：試験は3回しかないため、試験終了後（tr='E'）アビリティの既定の発動済み数は3まで（cap が4以上でも3） */
+function usedDef(e){ return e.tr==='E'?Math.min(e.cap,3):e.cap; }
+function usedValue(s,e){ const v=s.used[e.key]; return v==null?usedDef(e):Math.max(0,Math.min(e.cap,v)); }
+function setUsed(i,key,cap,def,raw){
+  const s=slotsState[i]; let v=(raw===''||raw==null)?def:Math.floor(+raw);
+  if(!isFinite(v)) v=def;
   v=Math.max(0,Math.min(cap,v));
-  if(v===cap) delete s.used[key]; else s.used[key]=v;
+  if(v===def) delete s.used[key]; else s.used[key]=v;
   return v;
 }
 function clampUsed(i){
@@ -156,7 +158,7 @@ function usedBodyHTML(i){
     h+='<div class="meta" style="margin:0 0 4px">選抜で発動済みの数を入力してください。</div>';
     h+=caps.map(e=>{
       const v=usedValue(s,e);
-      return `<div class="ab"><span class="abl">${e.label}</span><span class="abi stepper"><button type="button" data-step="-1">−</button><input type="number" data-used="${i}:${e.key}" min="0" max="${e.cap}" value="${v}"><button type="button" data-step="1">+</button></span></div>`;
+      return `<div class="ab"><span class="abl">${e.label}</span><span class="abi stepper"><button type="button" data-step="-1">−</button><input type="number" data-used="${i}:${e.key}" data-def="${usedDef(e)}" min="0" max="${e.cap}" value="${v}"><button type="button" data-step="1">+</button></span></div>`;
     }).join('');
   }
   if(slotHasPiCap(s)) h+='<div class="meta" style="margin:4px 0 0">このカードのPアイテム効果は、下のPアイテム欄で指定します。</div>';
@@ -164,11 +166,11 @@ function usedBodyHTML(i){
 }
 function wireUsed(root){
   root.querySelectorAll('input[data-used]').forEach(el=>{
-    const sep=el.dataset.used.indexOf(':'); const idx=+el.dataset.used.slice(0,sep), key=el.dataset.used.slice(sep+1), cap=+el.max;
+    const sep=el.dataset.used.indexOf(':'); const idx=+el.dataset.used.slice(0,sep), key=el.dataset.used.slice(sep+1), cap=+el.max, def=+el.dataset.def||cap;
     el.addEventListener('input',()=>{
-      setUsed(idx,key,cap,el.value);
+      setUsed(idx,key,cap,def,el.value);
     });
-    el.addEventListener('change',()=>{ el.value=String(setUsed(idx,key,cap,el.value)); });
+    el.addEventListener('change',()=>{ el.value=String(setUsed(idx,key,cap,def,el.value)); });
   });
 }
 function renderSlots(){
@@ -907,7 +909,7 @@ function buildUsed(){
   slotsState.forEach(s=>{
     if(!s.id) return;
     const m={};
-    slotCaps(s).forEach(e=>{ const v=s.used[e.key]; if(v!=null&&v<e.cap) m[e.key]=Math.max(0,Math.floor(v)); });
+    slotCaps(s).forEach(e=>{ const v=s.used[e.key]; if(v!=null&&v<e.cap) m[e.key]=Math.max(0,Math.floor(v)); else if(v==null&&e.tr==='E') m[e.key]=usedDef(e); /* 項目62：core の既定は cap なので、試験終了後は既定の3を明示して送る */ });
     if(Object.keys(m).length) used[s.id]=m;
   });
   /* 項目3：Pアイテムの残り回数。残り N → used=cap−N。獲得なしは used=cap（既定のまま）。
