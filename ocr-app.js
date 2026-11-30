@@ -680,7 +680,7 @@ function applyPItemAuto(){
 }
 function piHTML(it,i,t,inForm){
   return `<div class="pi3">
-    <div class="row"><span class="stepper"><button type="button" data-step="-1">−</button><input type="number" data-left="${i}" min="0" max="${t.cap}" value="${Math.max(0,Math.min(t.cap,it.left||0))}"><button type="button" data-step="1">+</button></span></div>
+    <div class="row"><input type="number" data-left="${i}" min="0" max="${t.cap}" value="${Math.max(0,Math.min(t.cap,it.left||0))}"></div>
     ${inForm?'':`<div class="warn">由来カード（${t.cname}）が編成にないため、計算には反映されません。</div>`}</div>`;
 }
 function renderPItems(){
@@ -704,7 +704,7 @@ function renderPItems(){
       :PITEM_DRINK[it.id]&&PITEM_DRINK[it.id].cap>0?PITEM_DRINK[it.id].cap
       :PITEM_GFC[it.id]?PITEM_GFC[it.id].cap
       :PITEM_DIRECT[it.id]?2:null;
-    if(remainMax!=null) extra+=`<div class="rm"><span class="stepper"><button type="button" data-step="-1">−</button><input type="number" data-remain="${i}" min="0" max="${remainMax}" value="${it.remain==null?'':it.remain}"><button type="button" data-step="1">+</button></span></div>`;
+    if(remainMax!=null) extra+=`<div class="rm"><input type="number" data-remain="${i}" min="0" max="${remainMax}" value="${it.remain==null?'':it.remain}"></div>`;
     const t=piTarget(it);
     if(t) extra+=piHTML(it,i,t,inForm.has(t.cid));
     return `<div class="pitem"><div class="hd">${img}</div>
@@ -984,12 +984,13 @@ function evSummaryHTML(ev,g,p,par,star){
     <div class="st"><div class="k">スター性（入力値）</div><div class="v">${star}</div></div>
   </div>`;
 }
+const ATCLS=['vo','da','vi']; /* 項目61：属性セレクトの色付け用クラス */
 function atOpts(sel){ return [0,1,2].map(m=>`<option value="${m}"${m===sel?' selected':''}>${AT[m]}</option>`).join(''); }
 function schEditorHTML(sch){
   return sch.map((d,j)=>{
     const day=DAYNAME[j];
-    if(d.a==='K') return `<tr><td>${day}</td><td>授業（<select data-sch="${j}" data-f="m">${atOpts(d.m)}</select>）</td></tr>`;
-    if(d.a==='L') return `<tr><td>${day}</td><td>レッスン（<select data-sch="${j}" data-f="sp"><option value="sp"${d.sp==='sp'?' selected':''}>SP</option><option value="n"${d.sp!=='sp'?' selected':''}>通常</option></select>／<select data-sch="${j}" data-f="m">${atOpts(d.m)}</select>メイン／<select data-sch="${j}" data-f="s">${atOpts(d.s)}</select>サブ）</td></tr>`;
+    if(d.a==='K') return `<tr><td>${day}</td><td>授業 <select data-sch="${j}" data-f="m" class="${ATCLS[d.m]}">${atOpts(d.m)}</select></td></tr>`;
+    if(d.a==='L') return `<tr><td>${day}</td><td>レッスン <select data-sch="${j}" data-f="sp"><option value="sp"${d.sp==='sp'?' selected':''}>SP</option><option value="n"${d.sp!=='sp'?' selected':''}>通常</option></select><br><select data-sch="${j}" data-f="m" class="${ATCLS[d.m]}">${atOpts(d.m)}</select>メイン／<select data-sch="${j}" data-f="s" class="${ATCLS[d.s]}">${atOpts(d.s)}</select>サブ</td></tr>`;
     if(d.a==='O'||d.a==='G') return `<tr><td>${day}</td><td><select data-sch="${j}" data-f="a"><option value="O"${d.a==='O'?' selected':''}>おでかけ</option><option value="G"${d.a==='G'?' selected':''}>差し入れ</option></select></td></tr>`;
     return `<tr><td>${day}</td><td>${ACTLABEL[d.a]||d.a}</td></tr>`;
   }).join('');
@@ -1003,8 +1004,10 @@ function readEditedSch(){
   sch.forEach((d,j)=>{
     if(d.a==='L'&&d.s===d.m){ d.s=(d.m+1)%3; const sel=document.querySelector(`#maxOut [data-sch="${j}"][data-f="s"]`); if(sel) sel.value=String(d.s); }
   });
+  syncSchColors(); /* 項目61：属性セレクトの色を値に合わせて付け替える */
   return sch;
 }
+function syncSchColors(){ document.querySelectorAll('#maxOut [data-sch][data-f="m"],#maxOut [data-sch][data-f="s"]').forEach(el=>{ el.className=ATCLS[+el.value]||''; }); }
 function recalcEdited(){
   if(!lastCalc) return;
   const {base,cs}=lastCalc;

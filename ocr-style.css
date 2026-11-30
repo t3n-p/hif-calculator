@@ -13,10 +13,10 @@ button.ghost{background:transparent;color:var(--fg);border:1px solid var(--bd)}b
 .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
 .meta{margin:12px 0 0;font-size:12.5px;color:var(--mu)}.warn{color:var(--dg)}
 #ocrStatus{display:none}#ocrStatus.show{display:block}#ocrStatus.err{color:var(--dg)}
-.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
-.cell{padding:4px 6px;text-align:center}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+.cell{padding:4px 6px;text-align:center;min-width:0}
 .cell .k{font-size:12px;color:var(--mu)}.cell .k.vo{color:var(--vo)}.cell .k.da{color:var(--da)}.cell .k.vi{color:var(--vi)}
-.cell input{width:100%;box-sizing:border-box;text-align:center;font-size:13px;font-weight:650;height:30px}
+.cell input{width:100%;box-sizing:border-box;text-align:center;font-size:13px;font-weight:650;height:30px;min-width:0}
 .cell input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .cell input[type=number]::-webkit-inner-spin-button,.cell input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 #sel0{color:var(--vo);border-color:var(--vo)}#sel1{color:var(--da);border-color:var(--da)}#sel2{color:var(--vi);border-color:var(--vi)}
@@ -35,13 +35,17 @@ button.ghost{background:transparent;color:var(--fg);border:1px solid var(--bd)}b
 .slot .cands img:hover{border-color:var(--mu)}
 .slot .row{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
 .slot details{margin-top:6px}.slot details>select{width:100%}
-.slot .ab{display:flex;gap:6px;align-items:center;justify-content:space-between;margin:6px 0;font-size:12px;line-height:1.4}
-.slot .ab .abl{flex:1;min-width:0}.slot .ab .abi{flex:none;display:flex;flex-direction:row;align-items:center;gap:4px}
+.slot .ab{display:flex;flex-direction:column;align-items:stretch;gap:2px;margin:6px 0;font-size:12px;line-height:1.4}
+.slot .ab .abl{flex:1;min-width:0}.slot .ab .abi{align-self:flex-end;display:flex;flex-direction:row;align-items:center;gap:4px}
 .slot .ab input[type=number]{width:52px}
-/* 共通ステッパー（項目41・43・44・49）：[−][入力欄][+] */
+/* 共通ステッパー（項目41・44・49）：[−][入力欄][+]（項目58：選抜ツールの .step と同じサイズ・見た目） */
 .stepper{display:inline-flex;align-items:center;gap:4px}
-.stepper button{width:30px;height:30px;padding:0;font-size:15px;line-height:1;flex:none}
-.stepper input[type=number]{width:56px;text-align:center}
+.stepper button{width:24px;height:24px;padding:0;background:var(--sub);color:var(--fg);border:1px solid var(--bd);border-radius:6px;font-size:16px;font-weight:600;line-height:1;cursor:pointer;flex:none}
+.stepper input[type=number]{width:56px;height:24px;text-align:center}
+@media(max-width:560px){.stepper button{width:26px;height:26px}.stepper input[type=number]{height:26px}}
+/* ステッパーとPアイテムの入力欄のスピナー除去（項目57・60） */
+.stepper input[type=number],.pitem input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.stepper input[type=number]::-webkit-inner-spin-button,.stepper input[type=number]::-webkit-outer-spin-button,.pitem input[type=number]::-webkit-inner-spin-button,.pitem input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .score{font-size:12px;color:var(--mu)}
 .score .num{font-size:44px;font-weight:700;line-height:1.1}
 .pill{font-size:14px;font-weight:600;padding:2px 12px;border-radius:999px;background:var(--ink);color:var(--onink)}
@@ -61,7 +65,7 @@ ul{margin:4px 0;padding-left:20px}li{margin:2px 0}
 .pitem .row{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
 .pitem .row select{flex:1;min-width:0;width:100%}
 .pitem .pi3{margin-top:6px;font-size:12px}.pitem .pi3 .row{margin-top:4px}
-.pitem .pi3 input[type=number],.pitem .rm input[type=number]{width:52px}
+.pitem .pi3 input[type=number],.pitem .rm input[type=number]{width:52px;height:24px}
 .pitem .pnote,.pitem .pi3 .eff{font-size:12px;color:var(--mu);margin-top:4px;line-height:1.4}
 .pitem .rm{margin-top:6px;font-size:12px}
 /* 本戦の各行動回数（項目49）：1項目1行、左項目・右ステッパー */
@@ -70,3 +74,7 @@ ul{margin:4px 0;padding-left:20px}li{margin:2px 0}
 .fcsep{border-top:1px solid var(--bd);margin:6px 0}
 /* 最適スケジュールの編集（項目54）：表の中のセレクト */
 #maxOut td select{height:30px;font-size:13px;max-width:120px}
+#maxOut td:first-child,#maxOut th:first-child{white-space:nowrap}
+#maxOut td select.vo{color:var(--vo);border-color:var(--vo)}
+#maxOut td select.da{color:var(--da);border-color:var(--da)}
+#maxOut td select.vi{color:var(--vi);border-color:var(--vi)}
