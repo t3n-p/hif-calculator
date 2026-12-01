@@ -688,10 +688,35 @@ function decodeFP(b64){
 const FPDEC={};
 function fpOf(id){ if(!FPDEC[id]) FPDEC[id]=decodeFP(FP[id]); return FPDEC[id]; }
 function gridFromCanvas(c){
-  const s=document.createElement('canvas'); s.width=16; s.height=9;
-  const x=s.getContext('2d'); x.imageSmoothingEnabled=true; x.drawImage(c,0,0,16,9);
-  const d=x.getImageData(0,0,16,9).data, g=new Float32Array(16*9*3);
-  for(let i=0;i<16*9;i++){ g[i*3]=Math.round(d[i*4]/255*15)/15; g[i*3+1]=Math.round(d[i*4+1]/255*15)/15; g[i*3+2]=Math.round(d[i*4+2]/255*15)/15; }
+  /* 項目68・69・提案A：canvas の drawImage 縮小をやめ、ImageData から面積重みの
+     ボックス平均で 16×9 を作る。ブラウザと Node の縮小カーネル差をなくし、
+     スコアを端末間で再現可能にする。Pアイテムの pitemGridFromCanvas（v11・提案3）
+     と同じ考え方・同じ精度。切り出し範囲は現行のまま。
+     採用しないこと：整数ブロック版、2段階縮小、切り出し範囲の変更。 */
+  const w=c.width, h=c.height;
+  const d=c.getContext('2d').getImageData(0,0,w,h).data;
+  const g=new Float32Array(16*9*3);
+  const cw=w/16, ch=h/9;
+  for(let sy=0;sy<h;sy++){
+    const y0=sy/ch, y1=(sy+1)/ch;
+    const oy0=Math.floor(y0), oy1=Math.min(8,Math.floor(y1));
+    for(let oy=oy0;oy<=oy1;oy++){
+      const wy=Math.min(y1,oy+1)-Math.max(y0,oy);
+      if(wy<=0) continue;
+      for(let sx=0;sx<w;sx++){
+        const x0=sx/cw, x1=(sx+1)/cw;
+        const ox0=Math.floor(x0), ox1=Math.min(15,Math.floor(x1));
+        for(let ox=ox0;ox<=ox1;ox++){
+          const wx=Math.min(x1,ox+1)-Math.max(x0,ox);
+          if(wx<=0) continue;
+          const wt=wx*wy;
+          const si=(sy*w+sx)*4, di=(oy*16+ox)*3;
+          g[di]+=d[si]*wt; g[di+1]+=d[si+1]*wt; g[di+2]+=d[si+2]*wt;
+        }
+      }
+    }
+  }
+  for(let i=0;i<16*9;i++){ g[i*3]=Math.round(g[i*3]/255*15)/15; g[i*3+1]=Math.round(g[i*3+1]/255*15)/15; g[i*3+2]=Math.round(g[i*3+2]/255*15)/15; }
   return g;
 }
 function bilinearResize(g,sw,sh,tw,th){
