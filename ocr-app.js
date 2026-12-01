@@ -232,6 +232,24 @@ function prepGray(src,box,inv){
   const o=out.getContext('2d'); o.fillStyle='#fff'; o.fillRect(0,0,out.width,out.height); o.drawImage(c,10,10);
   return out;
 }
+/* OCR用：prepGray の倍率違い版（ステータス数字用）。Tesseract は小さい数字の
+   読みで拡大倍率に敏感で、3倍だけだと「2013」→「2015」、「1707」→「170」
+   のように1桁誤読することがある（004・基準で確認）。2倍・3倍・4倍の
+   多数決で誤読を抑えるため、倍率を引数で変えられるようにした。
+   中身は prepGray と同じ（3倍のとき同じ画像になる）。 */
+function prepGrayScale(src,box,inv,scale){
+  const W=src.width,H=src.height;
+  const x=Math.round(box[0]*W),y=Math.round(box[1]*H),w=Math.round((box[2]-box[0])*W),hh=Math.round((box[3]-box[1])*H);
+  const c1=cropCanvas(src,x,y,w,hh);
+  const c=document.createElement('canvas'); c.width=w*scale; c.height=hh*scale;
+  const ctx=c.getContext('2d'); ctx.imageSmoothingEnabled=true; ctx.drawImage(c1,0,0,w*scale,hh*scale);
+  const d=ctx.getImageData(0,0,c.width,c.height), a=d.data;
+  for(let i=0;i<a.length;i+=4){ const g=(a[i]*3+a[i+1]*6+a[i+2])/10; const v=((g<170)!==!!inv)?0:255; a[i]=a[i+1]=a[i+2]=v; }
+  ctx.putImageData(d,0,0);
+  const out=document.createElement('canvas'); out.width=c.width+20; out.height=c.height+20;
+  const o=out.getContext('2d'); o.fillStyle='#fff'; o.fillRect(0,0,out.width,out.height); o.drawImage(c,10,10);
+  return out;
+}
 /* OCR用：無彩色の暗い画素だけ残す（ピンクの矢印などを落とす） */
 function prepColorMask(src,box){
   const W=src.width,H=src.height;
@@ -285,14 +303,74 @@ async function getWorker(status){
 const OCR_BOX={
   vo:[0.3376,0.4344,0.4359,0.4601], da:[0.5299,0.4344,0.6282,0.4601], vi:[0.7248,0.4344,0.8205,0.4601],
   voPb:[0.3333,0.4522,0.4359,0.4680], daPb:[0.5299,0.4522,0.6325,0.4680], viPb:[0.7222,0.4522,0.8291,0.4680],
-  refresh:[0.3872,0.7109,0.4214,0.7326]
+  refresh:[0.390,0.7109,0.418,0.7326]   /* 項目63：数字だけを囲むよう x を狭めた。
+    数字は 4枚のサンプルすべてで x [0.397,0.411]。旧 x0 0.3872 は「残り」の
+    「り」（右端 0.390）にかかり、Tesseract が「1」を「11」と読んでいた。
+    ただし x0 を 0.393 まで狭めると「0」が読めなくなる（切り出しが狭すぎて
+    Tesseract が行を見つけられない）。x0=0.390・x1=0.418 なら「0」「1」とも
+    4枚すべてで正しく読めることを確認済み。 */
 };
-async function ocrField(w,src,key,prep){
-  const cv=prep(src,OCR_BOX[key]);
+/* 項目63：ステータス数字行のアンカーは「数字そのもの」の帯の上端で取る。
+   ラベル＋数字の帯の上端はラベルの高さでぶれるため、数字の上端
+   （無彩色の暗い画素だけの帯）で合わせる。基準スクショの数字上端は
+   0.4340 で、OCR_BOX の vo/da/vi の y0（0.4344）とほぼ同じ。
+   findStatusRows が返す digTop とボックスの y0 の差がずれ量になる。 */
+async function ocrField(w,src,key,prep,box){
+  const cv=prep(src,box||OCR_BOX[key]);
   const {data}=await w.recognize(cv);
   return (data.text||'').replace(/\s/g,'');
 }
+/* 項目63：アンカー補正後の読みが空・数字なしのときだけ、dy ±0.03 を 0.005 刻みで
+   走査して再読し、最初に妥当な読み（正規表現に合うもの）を採用する。
+   読めたものはそのまま返すので、通常は1回の OCR で済む。 */
+async function ocrNumField(w,src,key,prep,box,re){
+  const dys=[0,-0.005,0.005,-0.01,0.01,-0.015,0.015,-0.02,0.02,-0.025,0.025,-0.03,0.03];
+  for(const dy of dys){
+    const b=dy===0?box:[box[0],box[1]+dy,box[2],box[3]+dy];
+    const t=await ocrField(w,src,key,prep,b);
+    const m=t.match(re);
+    if(m) return +m[1];
+  }
+  return null;
+}
 function mark(el,ok){ el.classList.toggle('bad',!ok); }
+/* ステータス数字（vo/da/vi）専用の読み。Tesseract は小さい数字を倍率によって
+   1桁誤読することがある（基準の Da「1707」→3倍で「170」、004 の Vi「2013」→
+   3倍で「2015」、001 の Da「2368」→2倍で「2568」）。1回の読みでは誤読に
+   気づけないため、2倍・3倍で読んで一致すれば採用し、不一致のときだけ
+   4倍と dy -0.005 の読みを加えて多数決する（範囲外の値は除外）。
+   多数決でも決まらなければ、ocrNumField と同じ dy ±0.03 の走査で
+   最初に妥当な読みを採用する。 */
+async function ocrStatusField(w,src,key,box){
+  const re=/(\d+)/;
+  const read=async(prep,b)=>{ const t=await ocrField(w,src,key,prep,b); const m=t.match(re); return m?+m[1]:null; };
+  const ok=v=>v!=null&&v>=0&&v<=3000;
+  const prep2=(s,b)=>prepGrayScale(s,b,false,2);
+  const prep4=(s,b)=>prepGrayScale(s,b,false,4);
+  const a=await read(prep2,box);
+  const b=await read(prepGray,box);
+  if(ok(a)&&a===b) return a;
+  const shift=[box[0],box[1]-0.005,box[2],box[3]-0.005];
+  const c=await read(prep4,box);
+  const d=await read(prep2,shift);
+  const e=await read(prepGray,shift);
+  const f=await read(prep4,shift);
+  const votes=[a,b,c,d,e,f].filter(ok);
+  if(votes.length){
+    /* 最頻値。同数のときは先に読んだもの（2倍・アンカー位置）を優先する。 */
+    let best=null,bestN=0;
+    for(const v of votes){ const n=votes.filter(x=>x===v).length; if(n>bestN){ best=v; bestN=n; } }
+    return best;
+  }
+  /* どれも妥当でなければ dy ±0.03 を走査する（ocrNumField と同じ範囲）。 */
+  const dys=[-0.01,0.01,-0.015,0.015,-0.02,0.02,-0.025,0.025,-0.03,0.03];
+  for(const dy of dys){
+    const bb=[box[0],box[1]+dy,box[2],box[3]+dy];
+    const v=await read(prep2,bb);
+    if(ok(v)) return v;
+  }
+  return null;
+}
 /* H.I.Fワッペンの残発動数（右下の回数バッジ）。Pアイテムのセル（アイコン枠）に対する相対位置。
    添付の基本情報スクショで特定（2026-11-30）：バッジはセルの右下にあり、数字は「4」。
    2桁（10〜20）のとき左に広がることを見込んで左端は 0.57 にしてある。 */
@@ -409,6 +487,161 @@ function findSkillLabelTop(srcC){
     const nextTop=b+1<bands.length?bands[b+1][0]:y1;
     if(b+1<bands.length&&(nextTop-bb)/H<0.008) continue;
     return a/H;
+  }
+  return null;
+}
+
+/* ---------- 項目63：アンカー検出＋動的補正 ----------
+   スマホの画面サイズ（アスペクト比・ステータスバー／ナビバーの高さ）が違うと、
+   内容の位置が端末ごとに y ±0.01〜0.03 ずれる。1170×2532 想定の固定ボックス
+   （OCR_BOX / PITEM_BOXES）だけでは読めないため、各ブロックの実際の位置を
+   画像から検出してボックスをずらしてから読む。ブロックごとに独立に補正する
+   （003 の 9:16 は一様シフトではなく縦伸縮のため）。
+   検出は findSkillLabelTop（項目23）と同じ行プロファイル走査で、新しい依存はない。
+   見つからないときは null や空配列を返し、呼び出し側は固定ボックスのまま読む。 */
+
+/* ステータス数字行とパラボ行の位置を検出する。
+   x 0.30〜0.85（3列の数字の範囲）、y 0.36〜0.54 を暗画素の行プロファイルで走査する。
+   数字行とパラボ行は「上の帯が高さ 0.024H 以上・下の帯が 0.013〜0.025H・隙間
+   0.002〜0.010H」のペアで並ぶ。上の帯はラベル＋数字（数字は帯の下部）、下の帯は
+   パラボの灰色ピル。上のほうにある名前・選抜試験情報の帯は高さが足りないか
+   位置が上すぎる（上端 0.385H 未満）ので弾く。
+   数字の上端は別に無彩色の暗い画素だけのプロファイルで取る。ラベル（色文字）や
+   グレードアイコンは彩度があるためこのプロファイルには出ず、数字だけの帯になる。
+   ラベル＋数字の帯の上端で合わせるとラベルの高さのぶれで 0.001H ほどずれ、
+   「1753」→「1733」のような誤読が出るため、数字の上端で合わせる。
+   8枚のサンプル＋基準（IMG_5987）で確認：基準の帯は [0.4198,0.4471] と
+   [0.4514,0.4692]、数字上端 0.4340。004 は [0.4054,0.4317] と [0.4363,0.4529]、
+   数字上端 0.4192。003 は [0.4437,0.4766] と [0.4828,0.5031]、数字上端 0.4609。 */
+function findStatusRows(srcC){
+  const W=srcC.width,H=srcC.height;
+  const d=srcC.getContext('2d').getImageData(0,0,W,H).data;
+  const y0=Math.round(H*0.36), y1=Math.round(H*0.54);
+  const x0=Math.round(W*0.30), x1=Math.round(W*0.85);
+  const prof=new Float32Array(H), profA=new Float32Array(H);
+  for(let y=y0;y<y1;y++){
+    let s=0,sa=0,n=0;
+    for(let x=x0;x<x1;x+=2){
+      const i=(y*W+x)*4, mx=Math.max(d[i],d[i+1],d[i+2]), mn=Math.min(d[i],d[i+1],d[i+2]), m=(d[i]+d[i+1]+d[i+2])/3;
+      if(mx-mn>40||mn<235) s++;
+      if(mx-mn<30&&m<185) sa++;   /* 無彩色の暗い画素＝数字（prepColorMask と同じ判定） */
+      n++;
+    }
+    prof[y]=n?s/n:0; profA[y]=n?sa/n:0;
+  }
+  const bandsOf=p=>{
+    const bs=[];
+    for(let y=y0;y<y1;y++){
+      if(p[y]>0.05){ let y2=y; while(y2<y1&&p[y2]>0.03) y2++; bs.push([y,y2]); y=y2; }
+    }
+    return bs;
+  };
+  const bands=bandsOf(prof), bandsA=bandsOf(profA);
+  for(let b=0;b+1<bands.length;b++){
+    const a=bands[b], c=bands[b+1];
+    if(a[0]/H<0.385) continue;
+    const gap=(c[0]-a[1])/H, ah=(a[1]-a[0])/H, ch=(c[1]-c[0])/H;
+    if(gap<0.002||gap>0.010) continue;
+    if(ah<0.024) continue;
+    if(ch<0.013||ch>0.025) continue;
+    /* 上の帯の中にある無彩色の帯のうち一番高いものが数字行。なければ帯の上端を使う。 */
+    let digTop=a[0]/H, digH=0;
+    for(const [ta,tb] of bandsA){
+      if(ta<a[0]||ta>=a[1]) continue;
+      const h=(tb-ta)/H;
+      if(h>=0.008&&h>digH){ digH=h; digTop=ta/H; }
+    }
+    return {stTop:a[0]/H, digTop, pbTop:c[0]/H, pbBot:c[1]/H};
+  }
+  return null;
+}
+
+/* Pアイテムのアイコン行の位置を検出する。アイコン行の上端（割合）の配列を返す（最大2行）。
+   x 0.03〜0.95、y 0.46〜スキルカードラベル（なければ 0.74H）までを彩度
+   （mx-mn>40）の行プロファイルで走査する。アイコンの上には必ず区分ピル
+   （カスタム／Pアイドル／サポート）があり、ピルとアイコンはほぼ接している。
+   帯の種類は高さで見分ける。アイコン高さ iconH・ピル高さ pillH は画面幅に
+   比例する（1170幅でアイコン 132px・ピル 35px）。
+   ・ピルだけの帯（高さ ≦ pillH+0.006）：アイコン上端 ＝ 帯の下端＋0.001
+   ・アイコンだけの帯（高さ ≦ iconH+0.006）：アイコン上端 ＝ 帯の上端
+   ・ピル＋アイコンがくっついた帯（それより高い）：アイコン上端 ＝ 帯の上端＋pillH＋0.001
+   上端が 0.48H 未満の帯はステータスブロックのものなので弾く。
+   同じ行の候補（0.01H 以内）は1つにまとめ、アイコン由来を優先する。
+   2行目は1行目から 0.10H 以内にあるものだけ採用する（スキルカードの行を拾わないため）。
+   8枚のサンプル＋基準で確認：基準は [0.5280] の1行、001 は [0.5157,0.5919]、
+   002 は [0.5268,0.6021]、003 は [0.5758] の1行。 */
+function findPItemRows(srcC,labelTop){
+  const W=srcC.width,H=srcC.height;
+  const d=srcC.getContext('2d').getImageData(0,0,W,H).data;
+  const y0=Math.round(H*0.46), y1=Math.round(H*Math.min(0.74,(labelTop||0.74)+0.01));
+  const x0=Math.round(W*0.03), x1=Math.round(W*0.95);
+  const prof=new Float32Array(H);
+  for(let y=y0;y<y1;y++){
+    let s=0,n=0;
+    for(let x=x0;x<x1;x+=2){
+      const i=(y*W+x)*4, mx=Math.max(d[i],d[i+1],d[i+2]), mn=Math.min(d[i],d[i+1],d[i+2]);
+      if(mx-mn>40) s++; n++;
+    }
+    prof[y]=n?s/n:0;
+  }
+  const bands=[];
+  for(let y=y0;y<y1;y++){
+    if(prof[y]>0.05){ let y2=y; while(y2<y1&&prof[y2]>0.03) y2++; bands.push([y,y2]); y=y2; }
+  }
+  const iconH=132*W/1170/H, pillH=35*W/1170/H;
+  const cands=[];
+  for(const [a,b] of bands){
+    if(a/H<0.48) continue;   /* ステータスブロックの帯 */
+    const h=(b-a)/H;
+    if(h<0.008) continue;
+    if(h<=pillH+0.006) cands.push({top:b/H+0.001,kind:'pill'});
+    else if(h<=iconH+0.006) cands.push({top:a/H,kind:'icon'});
+    else cands.push({top:a/H+pillH+0.001,kind:'merged'});
+  }
+  cands.sort((x,y)=>x.top-y.top);
+  const rows=[];
+  const rank=k=>k==='icon'?0:k==='merged'?1:2;
+  for(const c of cands){
+    const g=rows.find(r=>Math.abs(c.top-r.top)<=0.01);
+    if(g){ if(rank(c.kind)<rank(g.kind)){ g.top=c.top; g.kind=c.kind; } }
+    else rows.push({...c});
+  }
+  const tops=rows.map(r=>r.top);
+  if(tops.length>1&&tops[1]-tops[0]>0.10) return [tops[0]];
+  return tops.slice(0,2);
+}
+
+/* 相談リフレッシュ行の位置を検出する。行の [上端, 下端]（割合）を返す。
+   編成スクショの下部（y 0.60〜0.90）を暗画素の行プロファイルで走査する。
+   「スキルカード再抽選可能回数」「スキルカード除去可能回数」
+   「相談リフレッシュ回数」の3行が、高さ 0.008〜0.025H・隙間 0.004〜0.030H で
+   連続して並ぶ。3行目が相談リフレッシュ行。タブバーの行も帯になるが、
+   3行の並びのあとに来るので、最初に見つかった3行の並びを採用する。
+   並びが見つからなければ null（固定ボックスのまま読む）。
+   8枚のサンプルで確認：004 は [0.6933,0.7050]、001 は [0.7038,0.7154]、
+   002 は [0.7143,0.7266]、003 は [0.8039,0.8172]。 */
+function findRefreshRow(srcC){
+  const W=srcC.width,H=srcC.height;
+  const d=srcC.getContext('2d').getImageData(0,0,W,H).data;
+  const y0=Math.round(H*0.60), y1=Math.round(H*0.90);
+  const x0=Math.round(W*0.03), x1=Math.round(W*0.65);
+  const prof=new Float32Array(H);
+  for(let y=y0;y<y1;y++){
+    let s=0,n=0;
+    for(let x=x0;x<x1;x+=2){
+      const i=(y*W+x)*4, mx=Math.max(d[i],d[i+1],d[i+2]), mn=Math.min(d[i],d[i+1],d[i+2]);
+      if(mx-mn>40||mn<235) s++; n++;
+    }
+    prof[y]=n?s/n:0;
+  }
+  const bands=[];
+  for(let y=y0;y<y1;y++){
+    if(prof[y]>0.05){ let y2=y; while(y2<y1&&prof[y2]>0.03) y2++; bands.push([y,y2]); y=y2; }
+  }
+  const cands=bands.filter(([a,b])=>{ const h=(b-a)/H; return h>=0.008&&h<=0.025; });
+  for(let i=0;i+2<cands.length;i++){
+    const g1=(cands[i+1][0]-cands[i][1])/H, g2=(cands[i+2][0]-cands[i+1][1])/H;
+    if(g1>=0.004&&g1<=0.030&&g2>=0.004&&g2<=0.030) return [cands[i+2][0]/H,cands[i+2][1]/H];
   }
   return null;
 }
@@ -764,14 +997,16 @@ $('btnRead').addEventListener('click',async()=>{
     const w=await getWorker(t=>{st.textContent=t;});
     st.textContent='基本情報の数字を読み取っています…';
     const res={};
-    for(const key of ['vo','da','vi']){
-      const t=await ocrField(w,c1,key,prepGray);
-      const m=t.match(/(\d+)/); res[key]=m?+m[1]:null;
-    }
-    for(const key of ['voPb','daPb','viPb']){
-      const t=await ocrField(w,c1,key,prepColorMask);
-      const m=t.match(/(\d+\.\d)/); res[key]=m?+m[1]:null;
-    }
+    /* 項目63：ステータス・パラボ行のアンカー検出。見つからなければ固定ボックスのまま。
+       ステータス数字行は数字の上端（digTop）にボックスの上端を合わせる。
+       パラボ行は帯全体を覆うようボックスの高さを広げる（003 のように帯が伸びて
+       いるとき、固定の高さだと下端が切れて小数点が欠落するため）。
+       ステータス数字は倍率による1桁誤読があるため ocrStatusField（多数決）で読む。 */
+    const stRows=findStatusRows(c1);
+    const stBox=k=>{ const b=OCR_BOX[k]; if(!stRows) return b; const dy=stRows.digTop-b[1]; return [b[0],b[1]+dy,b[2],b[3]+dy]; };
+    const pbBox=k=>{ const b=OCR_BOX[k]; if(!stRows) return b; return [b[0],stRows.pbTop-0.001,b[2],stRows.pbBot+0.001]; };
+    for(const key of ['vo','da','vi']) res[key]=await ocrStatusField(w,c1,key,stBox(key));
+    for(const key of ['voPb','daPb','viPb']) res[key]=await ocrNumField(w,c1,key,prepColorMask,pbBox(key),/(\d+\.\d)/);
     const setNum=(id,v,min,max)=>{ const el=$(id); if(v==null||v<min||v>max){ el.value=''; mark(el,false); return false; } el.value=String(v); mark(el,true); return true; };
     let ok=true;
     ok=setNum('sel0',res.vo,0,3000)&&ok; ok=setNum('sel1',res.da,0,3000)&&ok; ok=setNum('sel2',res.vi,0,3000)&&ok;
@@ -783,8 +1018,16 @@ $('btnRead').addEventListener('click',async()=>{
     st.textContent+=' Pアイテムを照合しています…';
     pitemsState=[];
     const labelTop=findSkillLabelTop(c1);   /* 項目23：スキルカード欄より下は読まない */
+    /* 項目63：Pアイテム行のアンカー検出。行が見つかれば実アイコン行のボックスで読む。
+       ボックスの高さはアイコン高さに合わせる（003 のように縦に伸びているとき、
+       固定の高さだとアイコンの下端と残数バッジが切れるため）。
+       行が見つからなければ固定の PITEM_BOXES のまま。 */
+    const piRows=findPItemRows(c1,labelTop);
+    const piIconH=132*c1.width/1170/c1.height;
+    const piBoxH=Math.max(0.0561,piIconH+0.004);
+    const piBoxes=piRows.length?piRows.flatMap(t=>PITEM_BOXES.slice(0,7).map(b=>[b[0],t-0.0027,b[2],t-0.0027+piBoxH])):PITEM_BOXES;
     let bi=-1;
-    for(const box of PITEM_BOXES){
+    for(const box of piBoxes){
       bi++;
       if(bi>=7&&labelTop!=null&&box[3]>=labelTop) continue;   /* 2行目枠がラベルより下にかかる場合 */
       if(!pitemCellFilled(c1,box)) continue;
@@ -793,6 +1036,7 @@ $('btnRead').addEventListener('click',async()=>{
       const sc=cropCanvas(c1,x,y,w2,hh);
       const g=pitemGridFromCanvas(sc);
       const cands=matchPItemGrid(g);
+      if(cands[0].score<0.65) continue;   /* 項目63：確信度が低いセルは「読めなかった」扱いにし、誤ったIDを出さない */
       const it=mkPItem({id:cands[0].id,score:cands[0].score,cands:cands.slice(0,3),bi});
       it.img=sc.toDataURL();
       if(bi===0){
@@ -867,8 +1111,12 @@ $('btnRead').addEventListener('click',async()=>{
       if(cands.length){ slotsState[i].id=cands[0].id; slotsState[i].score=cands[0].score; }
       slotsState[i].lb=4; slotsState[i].used={};
     }
-    /* 相談リフレッシュ残り（編成スクショから） */
-    const rt=await ocrField(w,srcC,'refresh',prepGray);
+    /* 相談リフレッシュ残り（編成スクショから）。項目63：行を検出してボックスを
+       行の中央に合わせる。行が見つからなければ固定ボックスのまま読む。 */
+    const rfRow=findRefreshRow(srcC);
+    const rfH=OCR_BOX.refresh[3]-OCR_BOX.refresh[1];
+    const rfBox=rfRow?[OCR_BOX.refresh[0],(rfRow[0]+rfRow[1]-rfH)/2,OCR_BOX.refresh[2],(rfRow[0]+rfRow[1]+rfH)/2]:OCR_BOX.refresh;
+    const rt=await ocrField(w,srcC,'refresh',prepGray,rfBox);
     const rm=rt.match(/(\d+)/); const rv=rm?+rm[1]:null;
     const rel=$('refresh');
     if(rv==null||rv<0){ rel.value=''; mark(rel,false); }
