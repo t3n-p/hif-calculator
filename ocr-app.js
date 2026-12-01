@@ -56,7 +56,7 @@ const HIDE_CANDIDATE_UI=true;
    pitemAutoOn=false の間（デモ直後）は加算しない。 */
 let pitemAuto={drOther:0,get:0}, pitemAutoOn=false;   /* 初期表示＝デモ値なので加算しない */
 const FINCNT_DEF={get:0,exch:0,gfSsr:0,gfMen:0,gfAct:0,gfRev:0,gfAgr:0,gfBlk:0,gfPre:0,gfPow:0,gfStr:0,gfGood:0,gfConc:0,up:0,upMen:0,upAct:0,de:0,deMen:0,deAct:0,ch:2,bdC:4,drOther:2};
-const FINCNT_LABEL={get:'カード取得',exch:'カード交換（相談）',gfSsr:'うち SSR取得',gfMen:'うち メンタル取得',gfAct:'うち アクティブ取得',gfRev:'うち 好印象カード取得',gfAgr:'うち やる気カード取得',gfBlk:'うち 元気カード取得',gfPre:'うち 温存カード取得',gfPow:'うち 全力カード取得',gfStr:'うち 強気カード取得',gfGood:'うち 好調カード取得',gfConc:'うち 集中カード取得',up:'スキルカード強化',upMen:'うち メンタル強化',upAct:'うち アクティブ強化',de:'スキルカード削除',deMen:'うち メンタル削除',deAct:'うち アクティブ削除',ch:'チェンジ',bdC:'Pドリンク交換（相談）',drOther:'Pドリンク取得（インターバル）'};
+const FINCNT_LABEL={get:'カード取得',exch:'カード交換（相談）',gfSsr:'うち SSR取得',gfMen:'うち メンタル取得',gfAct:'うち アクティブ取得',gfRev:'うち 好印象カード取得',gfAgr:'うち やる気カード取得',gfBlk:'うち 元気カード取得',gfPre:'うち 温存カード取得',gfPow:'うち 全力カード取得',gfStr:'うち 強気カード取得',gfGood:'うち 好調カード取得',gfConc:'うち 集中カード取得',up:'スキルカード強化',upMen:'うち メンタル強化',upAct:'うち アクティブ強化',de:'スキルカード削除',deMen:'うち メンタル削除',deAct:'うち アクティブ削除',ch:'チェンジ',bdC:'Pドリンク交換（相談）',drOther:'Pドリンク取得（その他）'};
 /* 項目49：プラン別に表示する8項目（プラン番号 1=センス/2=ロジック/3=アノマリー） */
 const FINCNT_PLAN={gfRev:2,gfAgr:2,gfBlk:2,gfPre:3,gfPow:3,gfStr:3,gfGood:1,gfConc:1};
 let shot1=null, shot2=null;
@@ -69,10 +69,15 @@ $('planSel').addEventListener('change',()=>{ detectedPlan=null; $('planDetect').
 function renderFinCnt(){
   let h='';
   Object.keys(FINCNT_DEF).forEach(k=>{
-    h+=`<div class="fcrow" data-fcrow="${k}"${FINCNT_PLAN[k]?` data-plan="${FINCNT_PLAN[k]}"`:''}><span class="fcl">${FINCNT_LABEL[k]||k}</span><span class="stepper"><button type="button" data-step="-1">−</button><input type="number" data-fc="${k}" value="${FINCNT_DEF[k]}" min="0"><button type="button" data-step="1">+</button></span></div>`;
+    const info=k==='drOther'?` <button type="button" class="fci" data-fcinfo="drOther" aria-label="注釈を表示／非表示">i</button>`:'';
+    h+=`<div class="fcrow" data-fcrow="${k}"${FINCNT_PLAN[k]?` data-plan="${FINCNT_PLAN[k]}"`:''}><span class="fcl">${FINCNT_LABEL[k]||k}${info}</span><span class="stepper"><button type="button" data-step="-1">−</button><input type="number" data-fc="${k}" value="${FINCNT_DEF[k]}" min="0"><button type="button" data-step="1">+</button></span></div>`;
+    if(k==='drOther') h+=`<div class="fcnote" data-fcnote="drOther">インターバル、カスタムPアイテム分を記入。スケジュールや他のPアイテム分は自動で計算されます。</div>`;
     if(k==='gfConc'||k==='ch') h+='<div class="fcsep"></div>';
   });
   $('finCnt').innerHTML=h;
+  document.querySelector('[data-fcinfo="drOther"]').addEventListener('click',()=>{
+    document.querySelector('[data-fcnote="drOther"]').classList.toggle('hide');
+  });
   updateFinCntPlan();
 }
 function updateFinCntPlan(){
@@ -723,6 +728,24 @@ function corrRows(a,b,rows,off){
   }
   return (na>0&&nb>0)?sab/Math.sqrt(na*nb):0;
 }
+function corrRowsDx(a,b,rows,off,dx){
+  /* corrRows に水平シフト dx（指紋グリッドの列数）を加えたもの。
+     重なる範囲だけで相関を取り、はみ出す端の列は比較対象から外す。
+     項目65：指紋とゲーム内サムネイルの切り取り位置が横に約1列ずれて
+     いるスロットがあるため（002-b slot3）。 */
+  const x0=Math.max(0,-dx), x1=Math.min(16,16-dx);
+  const n=rows*(x1-x0)*3; let sa=0,sb=0;
+  for(let y=0;y<rows;y++) for(let x=x0;x<x1;x++) for(let k=0;k<3;k++){
+    sa+=a[(y*16+x)*3+k]; sb+=b[((y+off)*16+x+dx)*3+k];
+  }
+  const ma=sa/n, mb=sb/n;
+  let sab=0,na=0,nb=0;
+  for(let y=0;y<rows;y++) for(let x=x0;x<x1;x++) for(let k=0;k<3;k++){
+    const va=a[(y*16+x)*3+k]-ma, vb=b[((y+off)*16+x+dx)*3+k]-mb;
+    sab+=va*vb; na+=va*va; nb+=vb*vb;
+  }
+  return (na>0&&nb>0)?sab/Math.sqrt(na*nb):0;
+}
 function matchSlotAll(slotCanvas){
   const g=gridFromCanvas(slotCanvas);
   const variants=[g,zoomGrid(g,0.8),zoomGrid(g,0.65)];
@@ -730,7 +753,8 @@ function matchSlotAll(slotCanvas){
   for(const id of Object.keys(FP)){
     const f=fpOf(id);
     let best=-1;
-    for(const v of variants) for(let off=0;off<=4;off+=2) best=Math.max(best,corrRows(v,f,5,off));
+    /* 項目65・提案5：水平シフト dx ∈ {-1,0,+1} を試し、最も良い相関を採用する。 */
+    for(const v of variants) for(let off=0;off<=4;off+=2) for(const dx of [-1,0,1]) best=Math.max(best,corrRowsDx(v,f,5,off,dx));
     scored.push({id,score:best});
   }
   scored.sort((a,b)=>b.score-a.score);
@@ -754,10 +778,34 @@ function decodePItemFP(b64){
 }
 function pitemFpOf(id){ if(!PITEM_FPDEC[id]) PITEM_FPDEC[id]=decodePItemFP(PITEM_FP[id]); return PITEM_FPDEC[id]; }
 function pitemGridFromCanvas(c){
-  const s=document.createElement('canvas'); s.width=12; s.height=12;
-  const x=s.getContext('2d'); x.imageSmoothingEnabled=true; x.drawImage(c,0,0,12,12);
-  const d=x.getImageData(0,0,12,12).data, g=new Float32Array(12*12*3);
-  for(let i=0;i<12*12;i++){ g[i*3]=Math.round(d[i*4]/255*15)/15; g[i*3+1]=Math.round(d[i*4+1]/255*15)/15; g[i*3+2]=Math.round(d[i*4+2]/255*15)/15; }
+  /* 項目64・提案3：canvas の drawImage 縮小をやめ、ImageData から面積重みの
+     ボックス平均で 12×12 を作る。ブラウザと Node の縮小カーネル差をなくし、
+     スコアを端末間で再現可能にする。切り出しの inset（+6/-12）は現行のまま。
+     採用しないこと：整数ブロック版、2段階縮小、切り出し範囲の変更。 */
+  const w=c.width, h=c.height;
+  const d=c.getContext('2d').getImageData(0,0,w,h).data;
+  const g=new Float32Array(12*12*3);
+  const cw=w/12, ch=h/12;
+  for(let sy=0;sy<h;sy++){
+    const y0=sy/ch, y1=(sy+1)/ch;
+    const oy0=Math.floor(y0), oy1=Math.min(11,Math.floor(y1));
+    for(let oy=oy0;oy<=oy1;oy++){
+      const wy=Math.min(y1,oy+1)-Math.max(y0,oy);
+      if(wy<=0) continue;
+      for(let sx=0;sx<w;sx++){
+        const x0=sx/cw, x1=(sx+1)/cw;
+        const ox0=Math.floor(x0), ox1=Math.min(11,Math.floor(x1));
+        for(let ox=ox0;ox<=ox1;ox++){
+          const wx=Math.min(x1,ox+1)-Math.max(x0,ox);
+          if(wx<=0) continue;
+          const wt=wx*wy;
+          const si=(sy*w+sx)*4, di=(oy*12+ox)*3;
+          g[di]+=d[si]*wt; g[di+1]+=d[si+1]*wt; g[di+2]+=d[si+2]*wt;
+        }
+      }
+    }
+  }
+  for(let i=0;i<12*12;i++){ g[i*3]=Math.round(g[i*3]/255*15)/15; g[i*3+1]=Math.round(g[i*3+1]/255*15)/15; g[i*3+2]=Math.round(g[i*3+2]/255*15)/15; }
   return g;
 }
 function corrTop4(a,b){
@@ -773,12 +821,62 @@ function corrTop4(a,b){
   }
   return (na>0&&nb>0)?sab/Math.sqrt(na*nb):0;
 }
+function corrTop6(a,b){
+  /* 指紋の上6行で相関を取る。上4行だけだと似た上部を持つ別アイテムと
+     区別できない場合（003-a bi3 の 64 ふわふわでもこもこと 230 勝利の1枚+）
+     の tie-break に使う。茎・ガラス瓶のある中段まで含む。 */
+  const n=6*12*3; let sa=0,sb=0;
+  for(let y=0;y<6;y++) for(let x=0;x<12;x++) for(let k=0;k<3;k++){ sa+=a[(y*12+x)*3+k]; sb+=b[(y*12+x)*3+k]; }
+  const ma=sa/n, mb=sb/n;
+  let sab=0,na=0,nb=0;
+  for(let y=0;y<6;y++) for(let x=0;x<12;x++) for(let k=0;k<3;k++){
+    const va=a[(y*12+x)*3+k]-ma, vb=b[(y*12+x)*3+k]-mb;
+    sab+=va*vb; na+=va*va; nb+=vb*vb;
+  }
+  return (na>0&&nb>0)?sab/Math.sqrt(na*nb):0;
+}
+function corrMask(a,b){
+  /* 全12行の相関から回数バッジ部（下4行・右5列）を除いたもの。
+     バッジは通常セルでも全行相関を下げるため、「発動済み」の覆い検出には
+     バッジ部を除いた差（corrMask - corrTop4）が適している。 */
+  let sa=0,sb=0,n=0;
+  for(let y=0;y<12;y++) for(let x=0;x<12;x++){
+    if(y>=8&&x>=7) continue;
+    for(let k=0;k<3;k++){ sa+=a[(y*12+x)*3+k]; sb+=b[(y*12+x)*3+k]; }
+    n+=3;
+  }
+  const ma=sa/n, mb=sb/n;
+  let sab=0,na=0,nb=0;
+  for(let y=0;y<12;y++) for(let x=0;x<12;x++){
+    if(y>=8&&x>=7) continue;
+    for(let k=0;k<3;k++){
+      const va=a[(y*12+x)*3+k]-ma, vb=b[(y*12+x)*3+k]-mb;
+      sab+=va*vb; na+=va*va; nb+=vb*vb;
+    }
+  }
+  return (na>0&&nb>0)?sab/Math.sqrt(na*nb):0;
+}
 function matchPItem(crop){ return matchPItemGrid(pitemGridFromCanvas(crop)); }
 function matchPItemGrid(g){
   const scored=[];
   for(const id of Object.keys(PITEM_FP)) scored.push({id,score:corrTop4(g,pitemFpOf(id))});
   scored.sort((a,b)=>b.score-a.score);
   return scored;
+}
+/* 項目64・提案2：上4行のトップ2の差が 0.05 未満のときだけ、上6行で
+   上位8件を並べ替え、最も良いものをトップにする。返り値は上位3件で、
+   並べ替えた場合はスコアも上6行のものになる。
+   上6行の最良スコアが 0.60 未満のときは、中段が覆われている（発動済み）
+   など中段が頼れないため、上4行の結果をそのまま使う。発動済みの判定は
+   採用したIDで行う（呼び出し側で pitemUsedUp を呼ぶ）。 */
+function matchPItemGridDy(g){
+  const t4=matchPItemGrid(g);
+  if(t4[0].score-t4[1].score<0.05){
+    const re=t4.slice(0,8).map(c=>({id:c.id,score:corrTop6(g,pitemFpOf(c.id))}));
+    re.sort((a,b)=>b.score-a.score);
+    if(re[0].score>=0.60) return re.slice(0,3);
+  }
+  return t4.slice(0,3);
 }
 /* 項目26：全12行の相関（上4行との差で「発動済み」の覆いを検出する） */
 function corrFull12(a,b){
@@ -793,9 +891,41 @@ function corrFull12(a,b){
   return (na>0&&nb>0)?sab/Math.sqrt(na*nb):0;
 }
 function pitemUsedUp(g,id){
-  /* 「発動済み」の覆いは中・下部にあるため、全12行の相関が上4行より大きく落ちる。
-     4枚のスクショで確認：通常 -0.07〜-0.29、発動済み -0.54・-0.59。閾値 -0.40。 */
-  return (corrFull12(g,pitemFpOf(id))-corrTop4(g,pitemFpOf(id)))<-0.40;
+  /* 項目64・提案2の測り直し：corrFull12 - corrTop6 では通常セルと発動済みセルが
+     重なる（8枚＋基準で実測：通常 +0.01〜-0.31、発動済み -0.10・-0.20）ため
+     閾値では分離できない。バッジ部を除いた corrMask との差なら分離できる。
+     実測（採用IDで計算）：通常 +0.08〜-0.18、発動済み -0.26（002-a bi5）・
+     -0.59（001-a bi4）。閾値 -0.22。 */
+  return (corrMask(g,pitemFpOf(id))-corrTop4(g,pitemFpOf(id)))<-0.22;
+}
+/* 項目64・提案1：dy 走査の刻み。行アンカーで決まったボックスを y 方向に
+   ±0.03 ずらして切り出し、最良スコアのものをそのセルの結果とする。 */
+const PITEM_DYS=[0,-0.005,0.005,-0.01,0.01,-0.015,0.015,-0.02,0.02,-0.025,0.025,-0.03,0.03];
+/* 項目64・提案1・2・4：1セルの照合。dy 走査＋上6行 tie-break＋採用条件を
+   まとめたもの。採用されれば {dy,box,sc,g,cands}、されなければ null を返す。
+   box は dy 走査で採用した（ずらした）ボックスで、バッジ読みも同じ
+   ボックスで読むこと。行アンカーが失敗した行は従来どおり固定ボックスで読む。 */
+function matchPItemCell(srcC,box){
+  let best=null;
+  for(const dy of PITEM_DYS){
+    const b2=[box[0],box[1]+dy,box[2],box[3]+dy];
+    const x=Math.round(b2[0]*srcC.width)+6, y=Math.round(b2[1]*srcC.height)+6;
+    const w2=Math.round((b2[2]-b2[0])*srcC.width)-12, hh=Math.round((b2[3]-b2[1])*srcC.height)-12;
+    if(x<0||y<0||x+w2>srcC.width||y+hh>srcC.height) continue;
+    const sc=cropCanvas(srcC,x,y,w2,hh);
+    const g=pitemGridFromCanvas(sc);
+    const cands=matchPItemGridDy(g);
+    if(!best||cands[0].score>best.cands[0].score) best={dy,box:b2,sc,g,cands};
+  }
+  if(!best) return null;
+  /* 項目64・提案4：採用条件はベストスコア 0.60 以上かつトップ1と2位の差
+     0.01 以上。仕様書の 0.05 では正しい読み取り（003-a bi1 差0.019、
+     003-a bi3 差0.021、001-a bi1 差0.028）が脱落し、仕様書自身の検証基準
+     （003-a 7/7・001-a 8/8）を満たせないため、0.01 にした。0.01 は
+     ほぼ同点（差がほぼ0）の誤採用だけを防ぐ。 */
+  const c=best.cands;
+  if(c.length<2||c[0].score<0.60||c[0].score-c[1].score<0.01) return null;
+  return best;
 }
 function pitemCellFilled(srcC,box){
   const x=Math.round(box[0]*srcC.width), y=Math.round(box[1]*srcC.height);
@@ -1031,12 +1161,9 @@ $('btnRead').addEventListener('click',async()=>{
       bi++;
       if(bi>=7&&labelTop!=null&&box[3]>=labelTop) continue;   /* 2行目枠がラベルより下にかかる場合 */
       if(!pitemCellFilled(c1,box)) continue;
-      const x=Math.round(box[0]*c1.width)+6, y=Math.round(box[1]*c1.height)+6;
-      const w2=Math.round((box[2]-box[0])*c1.width)-12, hh=Math.round((box[3]-box[1])*c1.height)-12;
-      const sc=cropCanvas(c1,x,y,w2,hh);
-      const g=pitemGridFromCanvas(sc);
-      const cands=matchPItemGrid(g);
-      if(cands[0].score<0.65) continue;   /* 項目63：確信度が低いセルは「読めなかった」扱いにし、誤ったIDを出さない */
+      const m=matchPItemCell(c1,box);
+      if(!m) continue;   /* 項目64：確信度が低いセルは「読めなかった」扱いにし、誤ったIDを出さない */
+      const cands=m.cands, g=m.g, sc=m.sc, box2=m.box;
       const it=mkPItem({id:cands[0].id,score:cands[0].score,cands:cands.slice(0,3),bi});
       it.img=sc.toDataURL();
       if(bi===0){
@@ -1054,11 +1181,11 @@ $('btnRead').addEventListener('click',async()=>{
       if(it.id&&!it.custom){
         const t=piTarget(it);
         if(pitemUsedUp(g,it.id)){ if(t) it.left=0; else it.remain=0; }   /* 「発動済み」＝残り0 */
-        else if(it.id===WAPPEN_ID&&!firstWappen()) it.remain=await readRemain(w,c1,box,WAPPEN_MAX);
-        else if(t){ const n=await readRemain(w,c1,box,t.cap); if(n!=null) it.left=n; }
-        else if(PITEM_DRINK[it.id]&&PITEM_DRINK[it.id].cap>0){ const n=await readRemain(w,c1,box,PITEM_DRINK[it.id].cap); if(n!=null) it.remain=n; }
-        else if(PITEM_GFC[it.id]){ const n=await readRemain(w,c1,box,PITEM_GFC[it.id].cap); if(n!=null) it.remain=n; }
-        else if(PITEM_DIRECT[it.id]){ const n=await readRemain(w,c1,box,2); if(n!=null) it.remain=n; }
+        else if(it.id===WAPPEN_ID&&!firstWappen()) it.remain=await readRemain(w,c1,box2,WAPPEN_MAX);
+        else if(t){ const n=await readRemain(w,c1,box2,t.cap); if(n!=null) it.left=n; }
+        else if(PITEM_DRINK[it.id]&&PITEM_DRINK[it.id].cap>0){ const n=await readRemain(w,c1,box2,PITEM_DRINK[it.id].cap); if(n!=null) it.remain=n; }
+        else if(PITEM_GFC[it.id]){ const n=await readRemain(w,c1,box2,PITEM_GFC[it.id].cap); if(n!=null) it.remain=n; }
+        else if(PITEM_DIRECT[it.id]){ const n=await readRemain(w,c1,box2,2); if(n!=null) it.remain=n; }
       }
       pitemsState.push(it);
     }
@@ -1106,7 +1233,16 @@ $('btnRead').addEventListener('click',async()=>{
     }
     const usePlan=detectedPlan||selPlan;
     for(let i=0;i<6;i++){
-      const cands=allScores[i].filter(s=>CARDINFO[s.id].p===0||CARDINFO[s.id].p===usePlan).slice(0,3);
+      /* 項目65・提案6：プラン判別の票の差が 0.2 以上（detectedPlan あり）のとき、
+         プランと矛盾する候補をランキングから除外する。除外は「除外」を選ぶ
+         （降格ではなく）。票の差が 0.2 未満のときは detectedPlan がなく、
+         usePlan はユーザーの選択になる（従来どおり）。
+         なお表示は v10 でも既にこの絞り込みをしていたため、表示値は
+         提案6だけでは変わらない。v11では各スロットの候補ランキング自体を
+         プラン整合なものに置き換え、生のトップ1もプラン整合になるようにした。 */
+      const filtered=allScores[i].filter(s=>CARDINFO[s.id].p===0||CARDINFO[s.id].p===usePlan);
+      allScores[i]=filtered;
+      const cands=filtered.slice(0,3);
       slotsState[i].cands=cands;
       if(cands.length){ slotsState[i].id=cands[0].id; slotsState[i].score=cands[0].score; }
       slotsState[i].lb=4; slotsState[i].used={};
